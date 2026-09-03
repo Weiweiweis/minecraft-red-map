@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>我的世界 · 红树林行旅图</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            background: #1a1510;
+            color: #c9b896;
+            font-family: "Noto Serif SC", "Songti SC", "SimSun", serif;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 40px 20px;
+        }
+        
+        .scroll-frame {
+            width: 100%;
+            max-width: 900px;
+            background: #d4b896;
+            border: 3px solid #3d2e1e;
+            border-radius: 4px;
+            position: relative;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+        }
+        
+        .scroll-top, .scroll-bottom {
+            height: 24px;
+            background: repeating-linear-gradient(90deg, #3d2e1e 0px, #3d2e1e 6px, #2a1e12 6px, #2a1e12 12px);
+            border: 1px solid #5a4a38;
+        }
+        
+        .map-area {
+            padding: 30px;
+            text-align: center;
+            min-height: 400px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        h1 {
+            font-size: 32px;
+            letter-spacing: 8px;
+            color: #1a1208;
+            margin-bottom: 20px;
+        }
+        
+        .placeholder {
+            width: 100%;
+            max-width: 700px;
+            aspect-ratio: 16/9;
+            background: #c4a882;
+            border: 2px dashed #8a7a68;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #6a5a48;
+            font-size: 16px;
+            letter-spacing: 2px;
+            margin: 20px 0;
+        }
+        
+        .hint {
+            font-size: 14px;
+            color: #5a4a38;
+            margin-top: 20px;
+            letter-spacing: 2px;
+        }
+    </style>
+</head>
+<body>
+    <div class="scroll-frame">
+        <div class="scroll-top"></div>
+        <div class="map-area">
+            <h1>红树林行旅图</h1>
+            <div class="placeholder">
+                [ 此处放置你的地图图片 ]
+            </div>
+            <p class="hint">地图制作中 · 敬请期待</p>
+        </div>
+        <div class="scroll-bottom"></div>
+    </div>
+</body>
+</html>
