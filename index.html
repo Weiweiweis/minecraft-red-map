@@ -2,89 +2,526 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>我的世界 · 红树林行旅图</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>红枫里 · 聚落行旅图</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         
         body {
-            background: #1a1510;
+            background: #0f0c08;
             color: #c9b896;
             font-family: "Noto Serif SC", "Songti SC", "SimSun", serif;
-            min-height: 100vh;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        /* ========== 加载画面 ========== */
+        #loader {
+            position: fixed;
+            inset: 0;
+            background: #0f0c08;
             display: flex;
             flex-direction: column;
             align-items: center;
-            padding: 40px 20px;
+            justify-content: center;
+            z-index: 9999;
+            transition: opacity 1.2s ease, visibility 1.2s ease;
         }
         
+        #loader.hidden {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+        
+        .loader-scroll {
+            width: 280px;
+            height: 4px;
+            background: #2a1e12;
+            border-radius: 2px;
+            overflow: hidden;
+            margin-top: 40px;
+            position: relative;
+        }
+        
+        .loader-progress {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #8b7355, #c9a96e, #8b7355);
+            background-size: 200% 100%;
+            animation: shimmer 1.5s infinite;
+            transition: width 0.3s ease;
+        }
+        
+        @keyframes shimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+        
+        .loader-title {
+            font-size: 48px;
+            font-weight: 700;
+            color: #c9a96e;
+            letter-spacing: 16px;
+            text-shadow: 0 0 30px rgba(201,169,110,0.2);
+            opacity: 0;
+            transform: translateY(20px);
+            animation: fadeInUp 1s ease forwards;
+        }
+        
+        .loader-subtitle {
+            font-size: 14px;
+            color: #6a5a48;
+            letter-spacing: 6px;
+            margin-top: 16px;
+            opacity: 0;
+            animation: fadeInUp 1s ease 0.3s forwards;
+        }
+        
+        .loader-hint {
+            font-size: 13px;
+            color: #5a4a38;
+            letter-spacing: 2px;
+            margin-top: 24px;
+            height: 20px;
+            opacity: 0;
+            animation: fadeInUp 1s ease 0.6s forwards;
+        }
+        
+        @keyframes fadeInUp {
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        /* 装饰角纹 */
+        .loader-corner {
+            position: absolute;
+            width: 60px;
+            height: 60px;
+            opacity: 0.3;
+        }
+        .loader-corner svg { width: 100%; height: 100%; }
+        .loader-corner.tl { top: 40px; left: 40px; }
+        .loader-corner.tr { top: 40px; right: 40px; transform: scaleX(-1); }
+        .loader-corner.bl { bottom: 40px; left: 40px; transform: scaleY(-1); }
+        .loader-corner.br { bottom: 40px; right: 40px; transform: scale(-1); }
+        
+        /* ========== 地图容器 ========== */
+        #map-wrapper {
+            width: 100vw;
+            height: 100vh;
+            opacity: 0;
+            transition: opacity 1.5s ease 0.3s;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        body.loaded #map-wrapper {
+            opacity: 1;
+        }
+        
+        /* 卷轴边框 */
         .scroll-frame {
             width: 100%;
-            max-width: 900px;
-            background: #d4b896;
-            border: 3px solid #3d2e1e;
-            border-radius: 4px;
+            height: 100%;
             position: relative;
-            box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+            background: #d4b896;
+            display: flex;
+            flex-direction: column;
         }
         
         .scroll-top, .scroll-bottom {
             height: 24px;
+            min-height: 24px;
             background: repeating-linear-gradient(90deg, #3d2e1e 0px, #3d2e1e 6px, #2a1e12 6px, #2a1e12 12px);
             border: 1px solid #5a4a38;
+            position: relative;
+            z-index: 10;
         }
         
-        .map-area {
-            padding: 30px;
-            text-align: center;
-            min-height: 400px;
+        .scroll-top::after, .scroll-bottom::after {
+            content: '';
+            position: absolute;
+            left: 0; right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #8b7355, transparent);
+        }
+        .scroll-top::after { bottom: 0; }
+        .scroll-bottom::after { top: 0; }
+        
+        /* 地图画布区域 */
+        .map-canvas {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+            background: #d4b896;
+            cursor: grab;
+        }
+        
+        .map-canvas:active {
+            cursor: grabbing;
+        }
+        
+        /* 底图 */
+        #map-image {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            max-width: none;
+            max-height: none;
+            user-select: none;
+            -webkit-user-drag: none;
+            will-change: transform;
+        }
+        
+        /* 宣纸纹理 */
+        .paper-texture {
+            position: absolute;
+            inset: 0;
+            opacity: 0.15;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='5' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.4'/%3E%3C/svg%3E");
+            mix-blend-mode: multiply;
+            pointer-events: none;
+            z-index: 2;
+        }
+        
+        /* 暗角 */
+        .vignette {
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(ellipse 80% 70% at 50% 45%, transparent 50%, rgba(80,60,40,0.3) 100%);
+            pointer-events: none;
+            z-index: 3;
+        }
+        
+        /* 左上角信息 */
+        .map-info {
+            position: absolute;
+            top: 28px;
+            left: 24px;
+            z-index: 20;
+            pointer-events: none;
+        }
+        
+        .map-info h1 {
+            font-size: 24px;
+            font-weight: 700;
+            color: #1a1208;
+            letter-spacing: 6px;
+            text-shadow: 0 1px 2px rgba(180,160,130,0.5);
+        }
+        
+        .map-info .region {
+            font-size: 14px;
+            color: #4a3a28;
+            letter-spacing: 3px;
+            margin-top: 4px;
+        }
+        
+        /* 缩放控制按钮（右下角） */
+        .zoom-controls {
+            position: absolute;
+            bottom: 32px;
+            right: 24px;
             display: flex;
             flex-direction: column;
-            align-items: center;
-            justify-content: center;
+            gap: 8px;
+            z-index: 20;
         }
         
-        h1 {
-            font-size: 32px;
-            letter-spacing: 8px;
-            color: #1a1208;
-            margin-bottom: 20px;
-        }
-        
-        .placeholder {
-            width: 100%;
-            max-width: 700px;
-            aspect-ratio: 16/9;
-            background: #c4a882;
-            border: 2px dashed #8a7a68;
+        .zoom-btn {
+            width: 40px;
+            height: 40px;
+            background: rgba(15, 12, 8, 0.85);
+            border: 1px solid #4a3a28;
+            border-radius: 4px;
+            color: #c9a96e;
+            font-size: 20px;
             display: flex;
             align-items: center;
             justify-content: center;
-            color: #6a5a48;
-            font-size: 16px;
-            letter-spacing: 2px;
-            margin: 20px 0;
+            cursor: pointer;
+            transition: all 0.2s;
+            backdrop-filter: blur(4px);
         }
         
-        .hint {
-            font-size: 14px;
-            color: #5a4a38;
-            margin-top: 20px;
+        .zoom-btn:hover {
+            background: rgba(201, 169, 110, 0.2);
+            border-color: #c9a96e;
+        }
+        
+        .zoom-btn:active {
+            transform: scale(0.95);
+        }
+        
+        /* 提示文字 */
+        .gesture-hint {
+            position: absolute;
+            bottom: 32px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 12px;
+            color: #6a5a48;
             letter-spacing: 2px;
+            z-index: 20;
+            pointer-events: none;
+            opacity: 0.7;
+        }
+        
+        /* 响应式：手机竖屏时调整 */
+        @media (max-width: 768px) and (orientation: portrait) {
+            .loader-title { font-size: 36px; letter-spacing: 10px; }
+            .map-info h1 { font-size: 18px; letter-spacing: 4px; }
+            .zoom-controls { bottom: 20px; right: 16px; }
+            .zoom-btn { width: 36px; height: 36px; font-size: 18px; }
         }
     </style>
 </head>
 <body>
-    <div class="scroll-frame">
-        <div class="scroll-top"></div>
-        <div class="map-area">
-            <h1>红枫村行旅图</h1>
-            <div class="placeholder">
-                [ 此处放置你的地图图片 ]
-            </div>
-            <p class="hint">地图制作中 · 敬请期待</p>
+
+    <!-- ========== 加载画面 ========== -->
+    <div id="loader">
+        <div class="loader-corner tl">
+            <svg viewBox="0 0 60 60"><path d="M2 2 L2 45 Q2 58 15 58 L58 58" stroke="#4a3a28" stroke-width="1.5" fill="none"/><circle cx="10" cy="10" r="3" fill="#c9a96e" opacity="0.5"/></svg>
         </div>
-        <div class="scroll-bottom"></div>
+        <div class="loader-corner tr">
+            <svg viewBox="0 0 60 60"><path d="M2 2 L2 45 Q2 58 15 58 L58 58" stroke="#4a3a28" stroke-width="1.5" fill="none"/><circle cx="10" cy="10" r="3" fill="#c9a96e" opacity="0.5"/></svg>
+        </div>
+        <div class="loader-corner bl">
+            <svg viewBox="0 0 60 60"><path d="M2 2 L2 45 Q2 58 15 58 L58 58" stroke="#4a3a28" stroke-width="1.5" fill="none"/><circle cx="10" cy="10" r="3" fill="#c9a96e" opacity="0.5"/></svg>
+        </div>
+        <div class="loader-corner br">
+            <svg viewBox="0 0 60 60"><path d="M2 2 L2 45 Q2 58 15 58 L58 58" stroke="#4a3a28" stroke-width="1.5" fill="none"/><circle cx="10" cy="10" r="3" fill="#c9a96e" opacity="0.5"/></svg>
+        </div>
+        
+        <div class="loader-title">红枫里</div>
+        <div class="loader-subtitle">聚落行旅图</div>
+        <div class="loader-hint" id="loaderHint">研墨铺纸中...</div>
+        
+        <div class="loader-scroll">
+            <div class="loader-progress" id="loaderProgress"></div>
+        </div>
     </div>
+
+    <!-- ========== 地图主体 ========== -->
+    <div id="map-wrapper">
+        <div class="scroll-frame">
+            <div class="scroll-top"></div>
+            
+            <div class="map-canvas" id="mapCanvas">
+                <div class="paper-texture"></div>
+                <div class="vignette"></div>
+                
+                <!-- 这里放你的地图底图，上传后把 src 改成你的图片路径 -->
+                <img id="map-image" src="map_base.jpg" alt="红枫里地图" draggable="false">
+                
+                <!-- 左上角信息 -->
+                <div class="map-info">
+                    <h1>红枫里</h1>
+                    <div class="region">苍狼林 · 前山</div>
+                </div>
+                
+                <!-- 缩放按钮 -->
+                <div class="zoom-controls">
+                    <div class="zoom-btn" onclick="zoomIn()">+</div>
+                    <div class="zoom-btn" onclick="zoomOut()">−</div>
+                    <div class="zoom-btn" onclick="resetZoom()" style="font-size:14px;">⟲</div>
+                </div>
+                
+                <!-- 手势提示 -->
+                <div class="gesture-hint" id="gestureHint">滚轮缩放 · 拖拽平移</div>
+            </div>
+            
+            <div class="scroll-bottom"></div>
+        </div>
+    </div>
+
+    <script>
+        // ========== 加载动画 ==========
+        const hints = [
+            "研墨铺纸中...",
+            "勾勒山水轮廓...",
+            "点染石青石绿...",
+            "篆刻地名印鉴...",
+            "注入东方灵韵..."
+        ];
+        let hintIndex = 0;
+        const hintEl = document.getElementById('loaderHint');
+        const progressEl = document.getElementById('loaderProgress');
+        let progress = 0;
+        
+        // 文字轮播
+        setInterval(() => {
+            hintIndex = (hintIndex + 1) % hints.length;
+            hintEl.style.opacity = 0;
+            setTimeout(() => {
+                hintEl.textContent = hints[hintIndex];
+                hintEl.style.opacity = 1;
+            }, 300);
+        }, 2000);
+        
+        // 进度条增长
+        const progressInterval = setInterval(() => {
+            progress += Math.random() * 15 + 5;
+            if (progress > 95) progress = 95;
+            progressEl.style.width = progress + '%';
+        }, 400);
+        
+        // ========== 地图加载完成后 ==========
+        const mapImage = document.getElementById('map-image');
+        
+        function finishLoading() {
+            clearInterval(progressInterval);
+            progressEl.style.width = '100%';
+            
+            setTimeout(() => {
+                document.getElementById('loader').classList.add('hidden');
+                document.body.classList.add('loaded');
+                
+                // 初始化地图位置和缩放
+                initMap();
+            }, 800);
+        }
+        
+        // 如果图片已缓存，直接完成
+        if (mapImage.complete) {
+            finishLoading();
+        } else {
+            mapImage.onload = finishLoading;
+            // 保险：最多等8秒
+            setTimeout(finishLoading, 8000);
+        }
+        
+        // ========== 缩放平移逻辑 ==========
+        const canvas = document.getElementById('mapCanvas');
+        const img = document.getElementById('map-image');
+        
+        let scale = 1;
+        let minScale = 0.5;
+        let maxScale = 4;
+        let posX = 0;
+        let posY = 0;
+        let isDragging = false;
+        let startX, startY;
+        let lastTouchDist = 0;
+        
+        // 检测设备类型
+        const isTouchDevice = 'ontouchstart' in window;
+        document.getElementById('gestureHint').textContent = isTouchDevice 
+            ? '双指缩放 · 单指拖拽' 
+            : '滚轮缩放 · 拖拽平移';
+        
+        function updateTransform() {
+            img.style.transform = `translate(calc(-50% + ${posX}px), calc(-50% + ${posY}px)) scale(${scale})`;
+        }
+        
+        function initMap() {
+            // 根据屏幕大小设置初始缩放
+            const canvasW = canvas.clientWidth;
+            const canvasH = canvas.clientHeight;
+            const imgW = img.naturalWidth || 1920;
+            const imgH = img.naturalHeight || 1080;
+            
+            const scaleX = canvasW / imgW;
+            const scaleY = canvasH / imgH;
+            scale = Math.min(scaleX, scaleY) * 0.9; // 留一点边距
+            minScale = scale * 0.5;
+            maxScale = Math.max(4, scale * 3);
+            
+            updateTransform();
+        }
+        
+        // 鼠标滚轮缩放
+        canvas.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            const delta = e.deltaY > 0 ? 0.9 : 1.1;
+            const newScale = Math.min(maxScale, Math.max(minScale, scale * delta));
+            scale = newScale;
+            updateTransform();
+        }, { passive: false });
+        
+        // 鼠标拖拽
+        canvas.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            startX = e.clientX - posX;
+            startY = e.clientY - posY;
+            canvas.style.cursor = 'grabbing';
+        });
+        
+        window.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            posX = e.clientX - startX;
+            posY = e.clientY - startY;
+            updateTransform();
+        });
+        
+        window.addEventListener('mouseup', () => {
+            isDragging = false;
+            canvas.style.cursor = 'grab';
+        });
+        
+        // 触摸：单指拖拽
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 1) {
+                isDragging = true;
+                startX = e.touches[0].clientX - posX;
+                startY = e.touches[0].clientY - posY;
+            } else if (e.touches.length === 2) {
+                lastTouchDist = Math.hypot(
+                    e.touches[0].clientX - e.touches[1].clientX,
+                    e.touches[0].clientY - e.touches[1].clientY
+                );
+            }
+        }, { passive: false });
+        
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if (e.touches.length === 1 && isDragging) {
+                posX = e.touches[0].clientX - startX;
+                posY = e.touches[0].clientY - startY;
+                updateTransform();
+            } else if (e.touches.length === 2) {
+                const dist = Math.hypot(
+                    e.touches[0].clientX - e.touches[1].clientX,
+                    e.touches[0].clientY - e.touches[1].clientY
+                );
+                if (lastTouchDist > 0) {
+                    const delta = dist / lastTouchDist;
+                    scale = Math.min(maxScale, Math.max(minScale, scale * delta));
+                    updateTransform();
+                }
+                lastTouchDist = dist;
+            }
+        }, { passive: false });
+        
+        canvas.addEventListener('touchend', () => {
+            isDragging = false;
+            lastTouchDist = 0;
+        });
+        
+        // 按钮控制
+        function zoomIn() {
+            scale = Math.min(maxScale, scale * 1.3);
+            updateTransform();
+        }
+        
+        function zoomOut() {
+            scale = Math.max(minScale, scale * 0.7);
+            updateTransform();
+        }
+        
+        function resetZoom() {
+            initMap();
+        }
+        
+        // 窗口大小改变时重新适配
+        window.addEventListener('resize', () => {
+            initMap();
+        });
+    </script>
 </body>
 </html>
