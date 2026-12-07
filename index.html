@@ -641,32 +641,74 @@ const LOCATIONS = [
   }
 ];
 
-/* ================= 二、地图底图 =================
-   自动依次尝试常见文件名，找到哪个用哪个；都找不到就显示演示底图。
-   你只要把 AI / PS 导出的图上传到仓库，命名为下面任意一个即可。 */
+/* ================= 二、地图底图（两级加载：小图秒开 → 后台换高清） =================
+   小图 map_base_preview.jpg 只有几百 KB，弱网几秒就显示；
+   高清图按 MAP_FILES 顺序查找，加载完成后无缝替换，不打断当前视角。 */
+const PREVIEW_FILE = "map_base_preview.jpg";
 const MAP_FILES = ["map_base.jpg", "map_base.png", "map_base.webp"];
 const img = document.getElementById("map-image");
 const canvas = document.getElementById("placeholder-canvas");
 let contentW = 1920, contentH = 1080;
 let mapIdx = 0;
+let usingPreview = true;   // 当前显示的是否为小图
+let upgrading = false;     // 正在切换到高清图
 
-img.addEventListener("load", () => {
-  // 真地图加载成功：按其真实比例调整画布（百分比坐标自动适配任何尺寸）
-  contentW = img.naturalWidth || 1920;
-  contentH = img.naturalHeight || 1080;
+/* 地标坐标、标签文字、高亮环都是按「1080 宽」这套逻辑尺寸调好的。
+   源图换成 4K 后若直接把世界尺寸设成真实像素，整层会被缩小 3~4 倍，
+   文字和光环就小得看不清。所以世界尺寸永远固定，只让高清图被 CSS 填满这个盒子：
+   放大时能看到更多真实细节，而所有标注大小始终不变。 */
+const MAP_BASE_W = 1080;
+function applyMapSize() {
+  const ratio = img.naturalWidth ? img.naturalHeight / img.naturalWidth : 1080 / 1920;
+  contentW = MAP_BASE_W;
+  contentH = Math.round(MAP_BASE_W * ratio);
   world.style.width  = contentW + "px";
   world.style.height = contentH + "px";
+}
+img.addEventListener("load", () => {
+  applyMapSize();
   img.style.display = "block";
   canvas.style.display = "none";
-  layout(true);
-  applyMarkerOffsets();   // 底图比例变了，重新按 hx/hy 摆高亮环和引线
+  if (!upgrading) {
+    layout(true);                       // 首次加载：摆好初始视角
+    if (usingPreview) upgradeToHD();    // 小图显示后，后台悄悄换高清
+  }
+  // 高清图替换：视角保持不动，只重摆高亮环和引线
+  applyMarkerOffsets();
+  upgrading = false;
 });
 img.addEventListener("error", () => {
+  if (usingPreview) {
+    // 没有小图（比如旧版仓库）：直接走高清图列表
+    usingPreview = false;
+    img.src = MAP_FILES[0];
+    return;
+  }
   mapIdx++;
   if (mapIdx < MAP_FILES.length) img.src = MAP_FILES[mapIdx];
-  // 全部失败：继续使用下方的演示底图
+  else {
+    // 全部失败：恢复演示底图的 16:9 世界尺寸
+    contentW = 1920; contentH = 1080;
+    world.style.width = "1920px"; world.style.height = "1080px";
+    img.style.display = "none";
+    canvas.style.display = "block";
+    layout(true);
+    applyMarkerOffsets();
+  }
 });
-img.src = MAP_FILES[0];
+/* 后台预加载高清图：等它整个进缓存后再换 src，切换几乎无延迟、无闪烁 */
+function upgradeToHD() {
+  const pre = new Image();
+  pre.onload = () => {
+    if (!pre.naturalWidth) return;
+    upgrading = true;
+    usingPreview = false;
+    img.src = pre.src;
+  };
+  pre.onerror = () => { usingPreview = false; };   // 高清图不存在就一直用预览图
+  pre.src = MAP_FILES[0];
+}
+img.src = PREVIEW_FILE;
 
 function drawPlaceholder() {
   const c = canvas.getContext("2d");
