@@ -1,527 +1,1329 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>红枫里 · 聚落行旅图</title>
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        
-        body {
-            background: #0f0c08;
-            color: #c9b896;
-            font-family: "Noto Serif SC", "Songti SC", "SimSun", serif;
-            overflow: hidden;
-            width: 100vw;
-            height: 100vh;
-        }
-        
-        /* ========== 加载画面 ========== */
-        #loader {
-            position: fixed;
-            inset: 0;
-            background: #0f0c08;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            z-index: 9999;
-            transition: opacity 1.2s ease, visibility 1.2s ease;
-        }
-        
-        #loader.hidden {
-            opacity: 0;
-            visibility: hidden;
-            pointer-events: none;
-        }
-        
-        .loader-scroll {
-            width: 280px;
-            height: 4px;
-            background: #2a1e12;
-            border-radius: 2px;
-            overflow: hidden;
-            margin-top: 40px;
-            position: relative;
-        }
-        
-        .loader-progress {
-            height: 100%;
-            width: 0%;
-            background: linear-gradient(90deg, #8b7355, #c9a96e, #8b7355);
-            background-size: 200% 100%;
-            animation: shimmer 1.5s infinite;
-            transition: width 0.3s ease;
-        }
-        
-        @keyframes shimmer {
-            0% { background-position: 200% 0; }
-            100% { background-position: -200% 0; }
-        }
-        
-        .loader-title {
-            font-size: 48px;
-            font-weight: 700;
-            color: #c9a96e;
-            letter-spacing: 16px;
-            text-shadow: 0 0 30px rgba(201,169,110,0.2);
-            opacity: 0;
-            transform: translateY(20px);
-            animation: fadeInUp 1s ease forwards;
-        }
-        
-        .loader-subtitle {
-            font-size: 14px;
-            color: #6a5a48;
-            letter-spacing: 6px;
-            margin-top: 16px;
-            opacity: 0;
-            animation: fadeInUp 1s ease 0.3s forwards;
-        }
-        
-        .loader-hint {
-            font-size: 13px;
-            color: #5a4a38;
-            letter-spacing: 2px;
-            margin-top: 24px;
-            height: 20px;
-            opacity: 0;
-            animation: fadeInUp 1s ease 0.6s forwards;
-        }
-        
-        @keyframes fadeInUp {
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-        
-        /* 装饰角纹 */
-        .loader-corner {
-            position: absolute;
-            width: 60px;
-            height: 60px;
-            opacity: 0.3;
-        }
-        .loader-corner svg { width: 100%; height: 100%; }
-        .loader-corner.tl { top: 40px; left: 40px; }
-        .loader-corner.tr { top: 40px; right: 40px; transform: scaleX(-1); }
-        .loader-corner.bl { bottom: 40px; left: 40px; transform: scaleY(-1); }
-        .loader-corner.br { bottom: 40px; right: 40px; transform: scale(-1); }
-        
-        /* ========== 地图容器 ========== */
-        #map-wrapper {
-            width: 100vw;
-            height: 100vh;
-            opacity: 0;
-            transition: opacity 1.5s ease 0.3s;
-            position: relative;
-            overflow: hidden;
-        }
-        
-        body.loaded #map-wrapper {
-            opacity: 1;
-        }
-        
-        /* 卷轴边框 */
-        .scroll-frame {
-            width: 100%;
-            height: 100%;
-            position: relative;
-            background: #d4b896;
-            display: flex;
-            flex-direction: column;
-        }
-        
-        .scroll-top, .scroll-bottom {
-            height: 24px;
-            min-height: 24px;
-            background: repeating-linear-gradient(90deg, #3d2e1e 0px, #3d2e1e 6px, #2a1e12 6px, #2a1e12 12px);
-            border: 1px solid #5a4a38;
-            position: relative;
-            z-index: 10;
-        }
-        
-        .scroll-top::after, .scroll-bottom::after {
-            content: '';
-            position: absolute;
-            left: 0; right: 0;
-            height: 2px;
-            background: linear-gradient(90deg, transparent, #8b7355, transparent);
-        }
-        .scroll-top::after { bottom: 0; }
-        .scroll-bottom::after { top: 0; }
-        
-        /* 地图画布区域 */
-        .map-canvas {
-            flex: 1;
-            position: relative;
-            overflow: hidden;
-            background: #d4b896;
-            cursor: grab;
-        }
-        
-        .map-canvas:active {
-            cursor: grabbing;
-        }
-        
-        /* 底图 */
-        #map-image {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            max-width: none;
-            max-height: none;
-            user-select: none;
-            -webkit-user-drag: none;
-            will-change: transform;
-        }
-        
-        /* 宣纸纹理 */
-        .paper-texture {
-            position: absolute;
-            inset: 0;
-            opacity: 0.15;
-            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='5' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.4'/%3E%3C/svg%3E");
-            mix-blend-mode: multiply;
-            pointer-events: none;
-            z-index: 2;
-        }
-        
-        /* 暗角 */
-        .vignette {
-            position: absolute;
-            inset: 0;
-            background: radial-gradient(ellipse 80% 70% at 50% 45%, transparent 50%, rgba(80,60,40,0.3) 100%);
-            pointer-events: none;
-            z-index: 3;
-        }
-        
-        /* 左上角信息 */
-        .map-info {
-            position: absolute;
-            top: 28px;
-            left: 24px;
-            z-index: 20;
-            pointer-events: none;
-        }
-        
-        .map-info h1 {
-            font-size: 24px;
-            font-weight: 700;
-            color: #1a1208;
-            letter-spacing: 6px;
-            text-shadow: 0 1px 2px rgba(180,160,130,0.5);
-        }
-        
-        .map-info .region {
-            font-size: 14px;
-            color: #4a3a28;
-            letter-spacing: 3px;
-            margin-top: 4px;
-        }
-        
-        /* 缩放控制按钮（右下角） */
-        .zoom-controls {
-            position: absolute;
-            bottom: 32px;
-            right: 24px;
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            z-index: 20;
-        }
-        
-        .zoom-btn {
-            width: 40px;
-            height: 40px;
-            background: rgba(15, 12, 8, 0.85);
-            border: 1px solid #4a3a28;
-            border-radius: 4px;
-            color: #c9a96e;
-            font-size: 20px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            transition: all 0.2s;
-            backdrop-filter: blur(4px);
-        }
-        
-        .zoom-btn:hover {
-            background: rgba(201, 169, 110, 0.2);
-            border-color: #c9a96e;
-        }
-        
-        .zoom-btn:active {
-            transform: scale(0.95);
-        }
-        
-        /* 提示文字 */
-        .gesture-hint {
-            position: absolute;
-            bottom: 32px;
-            left: 50%;
-            transform: translateX(-50%);
-            font-size: 12px;
-            color: #6a5a48;
-            letter-spacing: 2px;
-            z-index: 20;
-            pointer-events: none;
-            opacity: 0.7;
-        }
-        
-        /* 响应式：手机竖屏时调整 */
-        @media (max-width: 768px) and (orientation: portrait) {
-            .loader-title { font-size: 36px; letter-spacing: 10px; }
-            .map-info h1 { font-size: 18px; letter-spacing: 4px; }
-            .zoom-controls { bottom: 20px; right: 16px; }
-            .zoom-btn { width: 36px; height: 36px; font-size: 18px; }
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>红枫里 · 聚落行旅图</title>
+<style>
+/* ============================================================
+   红枫里 · 聚落行旅图  （单文件版 v2）
+   色板：宣纸黄 #d4b896 / 石青 #4a7a6a / 石绿 #3a6a4a
+         金箔 #c9a96e / 朱砂红 #8b3a3a / 浓墨 #1a1208
+   ============================================================ */
+:root {
+  --paper: #d4b896;
+  --paper-light: #e6d2b0;
+  --ink: #1a1208;
+  --ink-soft: rgba(26, 18, 8, 0.55);
+  --gold: #c9a96e;
+  --gold-deep: #a9873f;
+  --cinnabar: #8b3a3a;
+  --azure: #4a7a6a;
+  --jade: #3a6a4a;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  width: 100%; height: 100%;
+  overflow: hidden;
+  background: #171008;
+  font-family: "Noto Serif SC", "Songti SC", "STSong", "SimSun", "Microsoft YaHei", serif;
+  -webkit-user-select: none; user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---------- 全屏容器 ---------- */
+#stage { position: fixed; inset: 0; }
+
+/* ---------- 地图视口 ---------- */
+#map-viewport {
+  position: absolute; inset: 26px 14px;
+  overflow: hidden;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px rgba(201,169,110,.55), 0 18px 60px rgba(0,0,0,.65);
+  cursor: grab;
+  touch-action: none;
+}
+#map-viewport.dragging { cursor: grabbing; }
+
+/* 卷轴上下轴杆 */
+.scroll-rod {
+  position: absolute; left: 0; right: 0; height: 26px; z-index: 30;
+  background:
+    repeating-linear-gradient(90deg, rgba(0,0,0,.14) 0 2px, rgba(0,0,0,0) 2px 7px),
+    linear-gradient(180deg, #8a5a2e, #5e3a1c 45%, #7a4e26 60%, #3d2410);
+  box-shadow: inset 0 2px 3px rgba(255,255,255,.18), inset 0 -3px 6px rgba(0,0,0,.5);
+}
+.scroll-rod::before, .scroll-rod::after {
+  content: ""; position: absolute; top: 0; bottom: 0; width: 18px;
+  background: radial-gradient(circle at 50% 50%, #d8b878 0 34%, #a9873f 36% 60%, #6e4d20 62% 100%);
+  box-shadow: inset 0 0 4px rgba(0,0,0,.5);
+}
+.scroll-rod::before { left: -6px; border-radius: 50%; }
+.scroll-rod::after { right: -6px; border-radius: 50%; }
+.scroll-rod.top { top: 0; }
+.scroll-rod.bottom { bottom: 0; }
+
+/* ---------- 地图世界（被缩放平移的层） ---------- */
+#map-world {
+  position: absolute; top: 0; left: 0;
+  width: 1920px; height: 1080px;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+#map-image, #placeholder-canvas {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  display: block;
+  pointer-events: none;
+}
+#map-image { object-fit: fill; }
+#placeholder-canvas { background: var(--paper); }
+
+/* ---------- 宣纸纹理 & 暗角（覆盖层） ---------- */
+.paper-overlay {
+  position: absolute; inset: 0; z-index: 10; pointer-events: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='matrix' values='0 0 0 0 0.45 0 0 0 0 0.36 0 0 0 0 0.22 0 0 0 0.10 0'/></filter><rect width='240' height='240' filter='url(%23n)'/></svg>");
+  mix-blend-mode: multiply;
+  opacity: .8;
+}
+.vignette {
+  position: absolute; inset: 0; z-index: 11; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 46%, transparent 52%, rgba(26,18,8,.42) 100%);
+}
+
+/* ---------- 云雾（缓缓流动） ---------- */
+.cloud {
+  position: absolute; z-index: 12; pointer-events: none;
+  width: 46vw; height: 18vh; border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(255,252,244,.34), rgba(255,252,244,0) 70%);
+  filter: blur(10px);
+  animation: drift 46s linear infinite;
+}
+.cloud.c2 { width: 34vw; height: 14vh; animation-duration: 62s; animation-direction: reverse; opacity: .8; }
+@keyframes drift {
+  0%   { transform: translateX(-55vw); }
+  100% { transform: translateX(105vw); }
+}
+
+/* ---------- 地点标记（竖排文字即按钮） ---------- */
+#markers { position: absolute; inset: 0; }
+.marker { position: absolute; width: 0; height: 0; }
+/* 点击后在建筑位置浮起的轻微高亮环（以锚点精确居中） */
+.marker .glow {
+  position: absolute; left: -34px; top: -34px;
+  width: 68px; height: 68px; border-radius: 50%;
+  transform-origin: 50% 50%;
+  pointer-events: none; opacity: 0;
+  transition: opacity .45s ease;
+  background: radial-gradient(circle,
+    rgba(201,169,110,0) 0 44%,
+    rgba(201,169,110,.48) 54%,
+    rgba(139,58,58,.3) 61%,
+    rgba(201,169,110,0) 74%);
+}
+.marker.active .glow { opacity: 1; animation: breathe 2.6s ease-in-out infinite; }
+@keyframes breathe {
+  0%, 100% { transform: scale(1);    filter: brightness(1); }
+  50%      { transform: scale(1.12); filter: brightness(1.25); }
+}
+/* 从建筑到文字的细引线：说明光环与标签是一组，不再显得歪 */
+.marker .leader {
+  position: absolute; left: 0; top: 0;
+  width: 17px; height: 1px;
+  background: linear-gradient(90deg, rgba(139,58,58,.75), rgba(139,58,58,.12));
+  transform: rotate(38deg); transform-origin: 0 0;
+  opacity: .55; pointer-events: none;
+}
+.marker.active .leader { opacity: 1; background: var(--cinnabar); }
+/* 竖排文字标签 = 点击按钮：缩小并挪到建筑右下侧，不再压住建筑 */
+.marker .label {
+  position: absolute; top: 12px; left: 13px;
+  writing-mode: vertical-rl;
+  letter-spacing: 2px;
+  font-size: 12px; line-height: 1.1; color: var(--ink);
+  background: rgba(243,234,214,.9);
+  border: 1px solid var(--ink-soft);
+  padding: 5px 3px 4px;
+  white-space: nowrap;
+  cursor: pointer;
+  transform-origin: 0 0;
+  box-shadow: 0 2px 5px rgba(26,18,8,.25);
+  transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease, color .2s ease;
+}
+.marker .label:hover {
+  border-color: var(--gold-deep);
+  box-shadow: 0 3px 10px rgba(26,18,8,.4), 0 0 0 2px rgba(201,169,110,.35);
+  transform: scale(1.06);
+}
+.marker.active .label {
+  border-color: var(--cinnabar);
+  color: var(--cinnabar);
+  box-shadow: 0 3px 10px rgba(26,18,8,.42), 0 0 0 2px rgba(139,58,58,.35);
+  transform: scale(1.06);
+}
+/* 未建成地点：虚线签，区别于已有建筑 */
+.marker.planned .label { border-style: dashed; color: #6e5a3c; background: rgba(243,234,214,.82); }
+.marker .label:focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .marker .label { font-size: 11px; letter-spacing: 1px; padding: 4px 2px 3px; top: 9px; left: 10px; }
+  .marker .glow { left: -28px; top: -28px; width: 56px; height: 56px; }
+}
+
+/* ---------- 取点工具（量坐标用，正式上线可删） ---------- */
+#zoom-controls button.pick-on { background: linear-gradient(180deg, #b96a4a, #8b3a3a); color: #f4e8d4; }
+#pick-hint {
+  position: absolute; z-index: 60; left: 50%; top: 40px;
+  transform: translateX(-50%);
+  display: none; flex-direction: column; align-items: center; gap: 8px;
+  width: min(420px, 88vw);
+  padding: 12px 16px;
+  background: rgba(26,18,8,.88);
+  border: 1px solid var(--gold-deep);
+  color: #f4e8d4; font-size: 13px; letter-spacing: 1px;
+  box-shadow: 0 6px 20px rgba(0,0,0,.5);
+}
+#pick-hint.show { display: flex; }
+#pick-value {
+  width: 100%; text-align: center;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 16px; letter-spacing: 1px;
+  color: var(--gold);
+  background: rgba(0,0,0,.3);
+  border: 1px solid rgba(201,169,110,.45);
+  padding: 7px 6px;
+}
+#pick-hint .row { display: flex; gap: 8px; }
+#pick-hint button {
+  flex: 1; padding: 6px 8px; cursor: pointer;
+  background: rgba(201,169,110,.2); color: #f4e8d4;
+  border: 1px solid var(--gold-deep); font-family: inherit; font-size: 12px;
+}
+#pick-hint button:hover { background: rgba(201,169,110,.4); }
+.pick-dot {
+  position: absolute; width: 20px; height: 20px;
+  margin: -10px 0 0 -10px; border-radius: 50%;
+  border: 2px solid #f4e8d4; background: rgba(139,58,58,.75);
+  box-shadow: 0 0 0 2px rgba(26,18,8,.6);
+  pointer-events: none;
+}
+
+/* ---------- 沉浸模式：所有按钮与标注隐藏，只留画卷 ---------- */
+#zoom-controls button.immersive-on { background: linear-gradient(180deg, #6b8a7d, #3a6a4a); color: #f4e8d4; }
+#immersive-toast {
+  position: absolute; z-index: 70; left: 50%; bottom: 42px;
+  transform: translateX(-50%);
+  padding: 10px 20px;
+  background: rgba(26,18,8,.85); color: #f4e8d4;
+  border: 1px solid var(--gold-deep);
+  font-size: 13px; letter-spacing: 2px; white-space: nowrap;
+  opacity: 0; transition: opacity .5s ease;
+  pointer-events: none;
+}
+#immersive-toast.show { opacity: 1; }
+body.immersive #zoom-controls,
+body.immersive #seal,
+body.immersive #pick-hint,
+body.immersive #map-title,
+body.immersive #map-colophon,
+body.immersive #info-panel,
+body.immersive #map-menu,
+body.immersive #markers,
+body.immersive .scroll-rod { display: none; }
+body.immersive #map-viewport { inset: 0; box-shadow: none; }
+
+/* ---------- 留白处题名（竖屏长卷时显示） ---------- */
+#map-title, #map-colophon {
+  position: absolute; z-index: 13; left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none; text-align: center; color: var(--ink);
+  opacity: 0; transition: opacity .6s ease;
+}
+.tall-bands #map-title, .tall-bands #map-colophon { opacity: 1; }
+#map-title { top: 7%; }
+#map-title .main { font-size: clamp(38px, 6vw, 60px); letter-spacing: 18px; text-indent: 18px; }
+#map-title .sub  { margin-top: 14px; font-size: 13px; letter-spacing: 8px; color: var(--gold-deep); }
+#map-colophon { bottom: 7%; font-size: 12px; letter-spacing: 6px; color: rgba(26,18,8,.45); }
+
+/* ---------- 缩放按钮 ---------- */
+#zoom-controls {
+  position: absolute; right: 26px; bottom: 40px; z-index: 40;
+  display: flex; flex-direction: column; gap: 8px;
+}
+#zoom-controls button {
+  width: 44px; height: 44px;
+  border: 1px solid var(--gold-deep);
+  background: linear-gradient(180deg, rgba(212,184,150,.95), rgba(190,160,120,.95));
+  color: var(--ink); font-size: 20px; font-family: inherit;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(0,0,0,.45);
+  transition: filter .15s;
+}
+#zoom-controls button:hover { filter: brightness(1.12); }
+#zoom-controls button:active { filter: brightness(.9); }
+
+/* ---------- 印章（点击向上展开舆图目录） ---------- */
+#seal {
+  position: absolute; left: 26px; bottom: 40px; z-index: 40;
+  width: 42px; height: 74px;
+  background: var(--cinnabar);
+  color: #f4e8d4;
+  display: flex; align-items: center; justify-content: center;
+  writing-mode: vertical-rl;
+  font-size: 15px; letter-spacing: 2px; line-height: 1.1;
+  padding: 5px 2px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 2px rgba(244,232,212,.85), inset 0 0 0 5px var(--cinnabar), 0 3px 10px rgba(0,0,0,.45);
+  opacity: .92;
+  cursor: pointer;
+  transition: filter .18s ease, transform .18s ease, opacity .18s ease;
+}
+#seal:hover { opacity: 1; filter: brightness(1.16); transform: translateY(-2px); }
+#seal:active { transform: translateY(0); filter: brightness(.92); }
+#seal.open { opacity: 1; filter: brightness(1.12); }
+#seal:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+/* 小三角角标：提示可向上弹出，展开后翻转向下 */
+#seal::after {
+  content: "";
+  position: absolute; top: -10px; left: 50%;
+  transform: translateX(-50%);
+  border: 5px solid transparent;
+  border-bottom-color: var(--gold);
+  filter: drop-shadow(0 1px 2px rgba(0,0,0,.6));
+  transition: transform .25s ease;
+}
+#seal.open::after { transform: translateX(-50%) rotate(180deg); }
+
+/* ---------- 舆图目录（由印章向上弹出的小卷） ---------- */
+#map-menu {
+  position: absolute; left: 26px; bottom: 128px; z-index: 45;
+  width: min(270px, 78vw);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(14px) scaleY(.82);
+  transform-origin: bottom left;
+  transition: opacity .26s ease, transform .34s cubic-bezier(.22,.9,.3,1.08);
+}
+#map-menu.open { opacity: 1; pointer-events: auto; transform: translateY(0) scaleY(1); }
+#map-menu .menu-paper {
+  background: linear-gradient(180deg, var(--paper-light), var(--paper));
+  margin: 0 9px;
+  padding: 16px 18px 14px;
+  max-height: calc(100vh - 230px);
+  overflow-y: auto;
+  box-shadow: inset 0 0 34px rgba(138,90,46,.25), 0 10px 30px rgba(0,0,0,.5);
+  border-left: 1px solid rgba(138,90,46,.4);
+  border-right: 1px solid rgba(138,90,46,.4);
+}
+#map-menu .menu-head {
+  text-align: center; font-size: 15px; letter-spacing: 6px;
+  color: var(--ink);
+  padding-bottom: 10px; margin-bottom: 10px;
+  border-bottom: 1px solid rgba(138,90,46,.35);
+}
+#map-menu .menu-head small {
+  display: block; margin-top: 5px;
+  font-size: 10px; letter-spacing: 3px; color: var(--gold-deep);
+}
+.map-item {
+  width: 100%; display: flex; align-items: center; gap: 9px;
+  margin-top: 7px; padding: 10px 9px;
+  background: rgba(255,255,255,.2);
+  border: 1px solid rgba(138,90,46,.38);
+  color: var(--ink); font-family: inherit; font-size: 13px;
+  letter-spacing: 1px; text-align: left;
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease;
+}
+.map-item:hover { background: rgba(201,169,110,.3); }
+.map-item .seal-dot {
+  flex: none; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--cinnabar);
+  box-shadow: 0 0 0 2px rgba(139,58,58,.25);
+}
+.map-item .badge {
+  margin-left: auto; flex: none;
+  font-size: 10px; letter-spacing: 1px; white-space: nowrap;
+  color: #f4e8d4; background: var(--cinnabar);
+  padding: 3px 7px; border-radius: 2px;
+}
+.map-item.current { border-color: var(--cinnabar); background: rgba(139,58,58,.1); }
+.map-item.soon { color: var(--ink-soft); border-style: dashed; cursor: default; }
+.map-item.soon .seal-dot { background: rgba(26,18,8,.3); box-shadow: none; }
+.map-item.soon .badge { background: rgba(26,18,8,.38); }
+.map-item.soon:hover { background: rgba(255,255,255,.2); }
+#map-menu .menu-foot {
+  margin-top: 13px; text-align: center;
+  font-size: 11px; letter-spacing: 2px; color: rgba(26,18,8,.5);
+}
+/* 底部小尖角，指向印章 */
+#map-menu::after {
+  content: ""; position: absolute; left: 14px; bottom: -5px;
+  width: 10px; height: 10px;
+  background: #5e3a1c;
+  transform: rotate(45deg);
+  box-shadow: 2px 2px 5px rgba(0,0,0,.35);
+}
+
+/* ---------- 信息面板（卷轴展开，跟随标记点） ---------- */
+#info-panel {
+  position: absolute; z-index: 50;
+  left: 0; top: 0;
+  width: min(420px, 86vw);
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+  pointer-events: none;
+}
+#info-panel .panel-scroll {
+  position: relative;
+  transform: scaleY(0);
+  transform-origin: top center;
+  opacity: 0;
+  transition: transform .5s cubic-bezier(.22,.9,.3,1.05), opacity .35s ease;
+}
+#info-panel.open { pointer-events: auto; }
+#info-panel.open .panel-scroll { transform: scaleY(1); opacity: 1; }
+#info-panel .roller,
+#map-menu .roller {
+  height: 14px;
+  background: linear-gradient(180deg, #8a5a2e, #5e3a1c 45%, #7a4e26 60%, #3d2410);
+  border-radius: 7px;
+  box-shadow: 0 2px 6px rgba(0,0,0,.5);
+}
+#info-panel .paper-body {
+  background: linear-gradient(180deg, var(--paper-light), var(--paper));
+  margin: 0 10px;
+  padding: 20px 26px 18px;
+  box-shadow: inset 0 0 40px rgba(138,90,46,.25), 0 8px 24px rgba(0,0,0,.4);
+  border-left: 1px solid rgba(138,90,46,.4);
+  border-right: 1px solid rgba(138,90,46,.4);
+}
+#info-panel h2 {
+  font-size: 24px; letter-spacing: 6px; color: var(--ink);
+  display: flex; align-items: center; gap: 12px;
+}
+#info-panel h2 .tag {
+  font-size: 12px; letter-spacing: 3px;
+  color: #f4e8d4; background: var(--cinnabar);
+  padding: 4px 9px; border-radius: 2px;
+}
+#info-panel p {
+  margin-top: 12px;
+  font-size: 15px; line-height: 1.9; letter-spacing: 1px;
+  color: #3d2f1a;
+  text-align: justify;
+}
+#panel-close {
+  position: absolute; top: 18px; right: 20px;
+  width: 30px; height: 30px;
+  border: 1px solid var(--ink-soft);
+  background: transparent; color: var(--ink);
+  font-size: 15px; cursor: pointer; font-family: inherit;
+  transition: background .15s;
+}
+#panel-close:hover { background: rgba(139,58,58,.15); }
+
+/* ---------- 加载画面 ---------- */
+#loading-screen {
+  position: fixed; inset: 0; z-index: 100;
+  background: radial-gradient(ellipse at 50% 40%, #2a1d0e, #171008 75%);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  transition: opacity 1s ease;
+}
+#loading-screen.hide { opacity: 0; pointer-events: none; }
+.corner-orn { position: absolute; width: 90px; height: 90px; opacity: .5; }
+.corner-orn.tl { top: 18px; left: 18px; }
+.corner-orn.tr { top: 18px; right: 18px; transform: scaleX(-1); }
+.corner-orn.bl { bottom: 18px; left: 18px; transform: scaleY(-1); }
+.corner-orn.br { bottom: 18px; right: 18px; transform: scale(-1,-1); }
+#loading-title {
+  writing-mode: vertical-rl;
+  font-size: clamp(44px, 8vw, 72px);
+  letter-spacing: 22px;
+  color: var(--paper-light);
+  text-shadow: 0 0 22px rgba(201,169,110,.35);
+  animation: titleIn 1.6s ease both;
+}
+@keyframes titleIn {
+  from { opacity: 0; transform: translateY(14px); filter: blur(6px); }
+  to   { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+#loading-sub {
+  margin-top: 26px;
+  font-size: 15px; letter-spacing: 8px;
+  color: var(--gold);
+  animation: titleIn 1.6s .3s ease both;
+}
+#loading-tip {
+  margin-top: 46px;
+  font-size: 13px; letter-spacing: 4px;
+  color: rgba(212,184,150,.65);
+  height: 20px;
+  transition: opacity .4s;
+}
+#loading-bar {
+  margin-top: 18px;
+  width: min(300px, 70vw); height: 3px;
+  background: rgba(212,184,150,.15);
+  overflow: hidden;
+}
+#loading-bar-fill {
+  height: 100%; width: 0%;
+  background: linear-gradient(90deg, var(--gold-deep), var(--gold));
+  transition: width .3s ease;
+}
+</style>
 </head>
 <body>
 
-    <!-- ========== 加载画面 ========== -->
-    <div id="loader">
-        <div class="loader-corner tl">
-            <svg viewBox="0 0 60 60"><path d="M2 2 L2 45 Q2 58 15 58 L58 58" stroke="#4a3a28" stroke-width="1.5" fill="none"/><circle cx="10" cy="10" r="3" fill="#c9a96e" opacity="0.5"/></svg>
-        </div>
-        <div class="loader-corner tr">
-            <svg viewBox="0 0 60 60"><path d="M2 2 L2 45 Q2 58 15 58 L58 58" stroke="#4a3a28" stroke-width="1.5" fill="none"/><circle cx="10" cy="10" r="3" fill="#c9a96e" opacity="0.5"/></svg>
-        </div>
-        <div class="loader-corner bl">
-            <svg viewBox="0 0 60 60"><path d="M2 2 L2 45 Q2 58 15 58 L58 58" stroke="#4a3a28" stroke-width="1.5" fill="none"/><circle cx="10" cy="10" r="3" fill="#c9a96e" opacity="0.5"/></svg>
-        </div>
-        <div class="loader-corner br">
-            <svg viewBox="0 0 60 60"><path d="M2 2 L2 45 Q2 58 15 58 L58 58" stroke="#4a3a28" stroke-width="1.5" fill="none"/><circle cx="10" cy="10" r="3" fill="#c9a96e" opacity="0.5"/></svg>
-        </div>
-        
-        <div class="loader-title">红枫里</div>
-        <div class="loader-subtitle">聚落行旅图</div>
-        <div class="loader-hint" id="loaderHint">研墨铺纸中...</div>
-        
-        <div class="loader-scroll">
-            <div class="loader-progress" id="loaderProgress"></div>
-        </div>
-    </div>
+<div id="stage">
+  <!-- 上卷轴 -->
+  <div class="scroll-rod top"></div>
 
-    <!-- ========== 地图主体 ========== -->
-    <div id="map-wrapper">
-        <div class="scroll-frame">
-            <div class="scroll-top"></div>
-            
-            <div class="map-canvas" id="mapCanvas">
-                <div class="paper-texture"></div>
-                <div class="vignette"></div>
-                
-                <!-- 这里放你的地图底图，上传后把 src 改成你的图片路径 -->
-                <img id="map-image" src="map_base.jpg" alt="红枫里地图" draggable="false">
-                
-                <!-- 左上角信息 -->
-                <div class="map-info">
-                    <h1>红枫里</h1>
-                    <div class="region">苍狼林 · 前山</div>
-                </div>
-                
-                <!-- 缩放按钮 -->
-                <div class="zoom-controls">
-                    <div class="zoom-btn" onclick="zoomIn()">+</div>
-                    <div class="zoom-btn" onclick="zoomOut()">−</div>
-                    <div class="zoom-btn" onclick="resetZoom()" style="font-size:14px;">⟲</div>
-                </div>
-                
-                <!-- 手势提示 -->
-                <div class="gesture-hint" id="gestureHint">滚轮缩放 · 拖拽平移</div>
-            </div>
-            
-            <div class="scroll-bottom"></div>
-        </div>
+  <!-- 地图视口 -->
+  <div id="map-viewport">
+    <div id="map-world">
+      <canvas id="placeholder-canvas" width="1920" height="1080"></canvas>
+      <img id="map-image" alt="红枫里地图" draggable="false" style="display:none">
+      <div id="markers"></div>
     </div>
+    <div class="paper-overlay"></div>
+    <div class="vignette"></div>
+    <div class="cloud" style="top:12%;"></div>
+    <div class="cloud c2" style="top:64%; animation-delay:-20s;"></div>
+    <div id="map-title"><div class="main">红枫里</div><div class="sub">聚 落 行 旅 图</div></div>
+    <div id="map-colophon">一览山川 · 按图索骥</div>
+  </div>
 
-    <script>
-        // ========== 加载动画 ==========
-        const hints = [
-            "研墨铺纸中...",
-            "勾勒山水轮廓...",
-            "点染石青石绿...",
-            "篆刻地名印鉴...",
-            "注入东方灵韵..."
-        ];
-        let hintIndex = 0;
-        const hintEl = document.getElementById('loaderHint');
-        const progressEl = document.getElementById('loaderProgress');
-        let progress = 0;
-        
-        // 文字轮播
-        setInterval(() => {
-            hintIndex = (hintIndex + 1) % hints.length;
-            hintEl.style.opacity = 0;
-            setTimeout(() => {
-                hintEl.textContent = hints[hintIndex];
-                hintEl.style.opacity = 1;
-            }, 300);
-        }, 2000);
-        
-        // 进度条增长
-        const progressInterval = setInterval(() => {
-            progress += Math.random() * 15 + 5;
-            if (progress > 95) progress = 95;
-            progressEl.style.width = progress + '%';
-        }, 400);
-        
-        // ========== 地图加载完成后 ==========
-        const mapImage = document.getElementById('map-image');
-        
-        function finishLoading() {
-            clearInterval(progressInterval);
-            progressEl.style.width = '100%';
-            
-            setTimeout(() => {
-                document.getElementById('loader').classList.add('hidden');
-                document.body.classList.add('loaded');
-                
-                // 初始化地图位置和缩放
-                initMap();
-            }, 800);
-        }
-        
-        // 如果图片已缓存，直接完成
-        if (mapImage.complete) {
-            finishLoading();
-        } else {
-            mapImage.onload = finishLoading;
-            // 保险：最多等8秒
-            setTimeout(finishLoading, 8000);
-        }
-        
-        // ========== 缩放平移逻辑 ==========
-        const canvas = document.getElementById('mapCanvas');
-        const img = document.getElementById('map-image');
-        
-        let scale = 1;
-        let minScale = 0.5;
-        let maxScale = 4;
-        let posX = 0;
-        let posY = 0;
-        let isDragging = false;
-        let startX, startY;
-        let lastTouchDist = 0;
-        
-        // 检测设备类型
-        const isTouchDevice = 'ontouchstart' in window;
-        document.getElementById('gestureHint').textContent = isTouchDevice 
-            ? '双指缩放 · 单指拖拽' 
-            : '滚轮缩放 · 拖拽平移';
-        
-        function updateTransform() {
-            img.style.transform = `translate(calc(-50% + ${posX}px), calc(-50% + ${posY}px)) scale(${scale})`;
-        }
-        
-        function initMap() {
-            // 根据屏幕大小设置初始缩放
-            const canvasW = canvas.clientWidth;
-            const canvasH = canvas.clientHeight;
-            const imgW = img.naturalWidth || 1920;
-            const imgH = img.naturalHeight || 1080;
-            
-            const scaleX = canvasW / imgW;
-            const scaleY = canvasH / imgH;
-            scale = Math.min(scaleX, scaleY) * 0.9; // 留一点边距
-            minScale = scale * 0.5;
-            maxScale = Math.max(4, scale * 3);
-            
-            updateTransform();
-        }
-        
-        // 鼠标滚轮缩放
-        canvas.addEventListener('wheel', (e) => {
-            e.preventDefault();
-            const delta = e.deltaY > 0 ? 0.9 : 1.1;
-            const newScale = Math.min(maxScale, Math.max(minScale, scale * delta));
-            scale = newScale;
-            updateTransform();
-        }, { passive: false });
-        
-        // 鼠标拖拽
-        canvas.addEventListener('mousedown', (e) => {
-            isDragging = true;
-            startX = e.clientX - posX;
-            startY = e.clientY - posY;
-            canvas.style.cursor = 'grabbing';
-        });
-        
-        window.addEventListener('mousemove', (e) => {
-            if (!isDragging) return;
-            posX = e.clientX - startX;
-            posY = e.clientY - startY;
-            updateTransform();
-        });
-        
-        window.addEventListener('mouseup', () => {
-            isDragging = false;
-            canvas.style.cursor = 'grab';
-        });
-        
-        // 触摸：单指拖拽
-        canvas.addEventListener('touchstart', (e) => {
-            if (e.touches.length === 1) {
-                isDragging = true;
-                startX = e.touches[0].clientX - posX;
-                startY = e.touches[0].clientY - posY;
-            } else if (e.touches.length === 2) {
-                lastTouchDist = Math.hypot(
-                    e.touches[0].clientX - e.touches[1].clientX,
-                    e.touches[0].clientY - e.touches[1].clientY
-                );
-            }
-        }, { passive: false });
-        
-        canvas.addEventListener('touchmove', (e) => {
-            e.preventDefault();
-            if (e.touches.length === 1 && isDragging) {
-                posX = e.touches[0].clientX - startX;
-                posY = e.touches[0].clientY - startY;
-                updateTransform();
-            } else if (e.touches.length === 2) {
-                const dist = Math.hypot(
-                    e.touches[0].clientX - e.touches[1].clientX,
-                    e.touches[0].clientY - e.touches[1].clientY
-                );
-                if (lastTouchDist > 0) {
-                    const delta = dist / lastTouchDist;
-                    scale = Math.min(maxScale, Math.max(minScale, scale * delta));
-                    updateTransform();
-                }
-                lastTouchDist = dist;
-            }
-        }, { passive: false });
-        
-        canvas.addEventListener('touchend', () => {
-            isDragging = false;
-            lastTouchDist = 0;
-        });
-        
-        // 按钮控制
-        function zoomIn() {
-            scale = Math.min(maxScale, scale * 1.3);
-            updateTransform();
-        }
-        
-        function zoomOut() {
-            scale = Math.max(minScale, scale * 0.7);
-            updateTransform();
-        }
-        
-        function resetZoom() {
-            initMap();
-        }
-        
-        // 窗口大小改变时重新适配
-        window.addEventListener('resize', () => {
-            initMap();
-        });
-    </script>
+  <!-- 下卷轴 -->
+  <div class="scroll-rod bottom"></div>
+
+  <!-- 控制按钮 -->
+  <div id="zoom-controls">
+    <button id="btn-in"  title="放大">＋</button>
+    <button id="btn-out" title="缩小">−</button>
+    <button id="btn-reset" title="复位">⟲</button>
+    <button id="btn-pick" title="取点模式：点地图任意处，读出坐标">⌖</button>
+    <button id="btn-immersive" title="沉浸模式：隐藏所有按钮，只留画卷">隐</button>
+  </div>
+
+  <!-- 沉浸模式提示（不是按钮，几秒后自动淡出） -->
+  <div id="immersive-toast"></div>
+
+  <!-- 取点提示（点 ⌖ 后出现） -->
+  <div id="pick-hint">
+    <div>取点模式：点地图上任意位置，下面会显示坐标</div>
+    <div id="pick-value">x: --, y: --</div>
+    <div class="row">
+      <button id="pick-copy">复制坐标</button>
+      <button id="pick-exit">退出取点</button>
+    </div>
+  </div>
+
+  <!-- 印章：点击向上弹出舆图目录 -->
+  <div id="seal" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false" title="切换舆图">红枫里</div>
+
+  <!-- 舆图目录（以后加新地图，在这里复制一个 .map-item 即可） -->
+  <div id="map-menu" role="menu" aria-label="舆图目录">
+    <div class="roller"></div>
+    <div class="menu-paper">
+      <div class="menu-head">舆 图 目 录<small>MAP SCROLLS</small></div>
+      <button class="map-item current" type="button" role="menuitem">
+        <span class="seal-dot"></span><span>红枫里 · 聚落行旅图</span><span class="badge">当前</span>
+      </button>
+      <button class="map-item soon" type="button" role="menuitem" disabled>
+        <span class="seal-dot"></span><span>其余舆图</span><span class="badge">敬请期待</span>
+      </button>
+      <div class="menu-foot">共 一 卷 · 余 卷 待 绘</div>
+    </div>
+    <div class="roller"></div>
+  </div>
+
+  <!-- 信息面板 -->
+  <div id="info-panel">
+    <div class="panel-scroll">
+      <div class="roller"></div>
+      <div class="paper-body">
+        <h2><span id="panel-name"></span><span class="tag" id="panel-tag"></span></h2>
+        <p id="panel-desc"></p>
+      </div>
+      <div class="roller"></div>
+      <button id="panel-close" title="关闭">✕</button>
+    </div>
+  </div>
+</div>
+
+<!-- 加载画面 -->
+<div id="loading-screen">
+  <svg class="corner-orn tl" viewBox="0 0 90 90"><path d="M8 82 V22 Q8 8 22 8 H82 M18 82 V30 Q18 18 30 18 H82 M28 82 V38 Q28 28 38 28 H82" fill="none" stroke="#c9a96e" stroke-width="2"/></svg>
+  <svg class="corner-orn tr" viewBox="0 0 90 90"><path d="M8 82 V22 Q8 8 22 8 H82 M18 82 V30 Q18 18 30 18 H82 M28 82 V38 Q28 28 38 28 H82" fill="none" stroke="#c9a96e" stroke-width="2"/></svg>
+  <svg class="corner-orn bl" viewBox="0 0 90 90"><path d="M8 82 V22 Q8 8 22 8 H82 M18 82 V30 Q18 18 30 18 H82 M28 82 V38 Q28 28 38 28 H82" fill="none" stroke="#c9a96e" stroke-width="2"/></svg>
+  <svg class="corner-orn br" viewBox="0 0 90 90"><path d="M8 82 V22 Q8 8 22 8 H82 M18 82 V30 Q18 18 30 18 H82 M28 82 V38 Q28 28 38 28 H82" fill="none" stroke="#c9a96e" stroke-width="2"/></svg>
+  <div id="loading-title">红枫里</div>
+  <div id="loading-sub">聚 落 行 旅 图</div>
+  <div id="loading-tip">研墨铺纸中…</div>
+  <div id="loading-bar"><div id="loading-bar-fill"></div></div>
+</div>
+
+<script>
+"use strict";
+
+/* ================= 一、地点数据（以后只改这里） =================
+   x / y 是"百分比"位置：0~100，表示标记点在地图上的相对位置，
+   与图片实际像素无关（1080×462 还是 3840×2160 都一样用）。
+   例：x:50, y:50 = 地图正中心。
+   ★ 不知道坐标？打开网页点右下角「⌖ 取点」按钮，点一下地图就会显示坐标。
+   type 只用于简介框右上角的类型标签，可选：
+   temple(古刹) / forest(山林) / cave(洞窟) / village(村落) / mountain(山岳)
+   / tower(楼塔) / stele(碑刻) / cloud(云霭) / water(水域)
+   ★ 加了 status: "planned" 的地点＝未建成，标签用虚线、简介框显示「未建成」。
+   ★ x / y ＝ 文字标签的位置；hx / hy ＝ 建筑中心（高亮环）的位置，两者是分开的。
+     不写 hx / hy 时，高亮环默认落在文字位置上。 hx / hy 也可以用「⌖ 取点」量。 */
+const TYPE_TEXT = {
+  temple: "古刹", forest: "山林", cave: "洞窟", village: "村落", mountain: "山岳",
+  tower: "楼塔", stele: "碑刻", cloud: "云霭", water: "水域"
+};
+
+const LOCATIONS = [
+  {
+    id: "zhanqi", name: "展旗楼", type: "temple",
+    x: 59, y: 36, hx: 57, hy: 44,
+    desc: "楼踞聚落最高处，檐角挑出如翅。风起时楼前大旗猎猎，满山红枫随之翻涌，故名展旗。登楼远眺，一海烟波尽收眼底。"
+  },
+  {
+    id: "guangchang", name: "红枫广场·戏台", type: "village",
+    x: 58, y: 71, hx: 56, hy: 80,
+    desc: "聚落中心的空场，逢节庆便搭台唱戏，锣鼓声能传过整片海面。平日晒谷、议事、孩童追逐，都在这方寸之地。场边旧碑字迹漫漶，只余一个「醒」字可辨。"
+  },
+  {
+    id: "hongfengyuan", name: "红枫古院", type: "temple",
+    x: 51, y: 71, hx: 49, hy: 67,
+    desc: "广场左侧的青砖老院，是红枫里最早的屋舍。院中老枫相传为开村先祖手植，至今仍年年红叶满枝，聚落之名便由此而来。"
+  },
+  {
+    id: "dengta", name: "灯塔", type: "tower",
+    x: 30, y: 47, hx: 34, hy: 57,
+    desc: "海中礁石上筑一小塔，夜来点灯，为渡船引路。雾起时灯光浮在海面，如星子坠入墨池。"
+  },
+  {
+    id: "haiguan", name: "红枫里海关", type: "village",
+    x: 46, y: 36, hx: 43, hy: 48,
+    desc: "渡口边的关卡小楼，进出海上的货物皆在此登记查验。楼前幡旗常换，是商旅远远认路的记号。"
+  },
+  {
+    id: "moyun", name: "墨云崖", type: "cloud",
+    x: 18, y: 32, hx: 18, hy: 32,
+    desc: "崖上常年聚一团黑云，舒卷如篆，风雨欲来时最盛。老人说那是山神研墨未干，故名墨云。"
+  },
+  {
+    id: "xueling", name: "雪岭", type: "mountain",
+    x: 14, y: 77, hx: 14, hy: 75,
+    desc: "岭高不化雪，白崖如削。松枝负雪，涧水成冰，与隔海相望的红枫判若两季。"
+  },
+  {
+    id: "jinxia", name: "金霞岭", type: "mountain",
+    x: 82, y: 27, hx: 82, hy: 26,
+    desc: "岭上多枫与栎，霜后满山金赤，夕照之下如披霞衣。登高可望见整片红枫里。"
+  },
+  {
+    id: "yingfeng", name: "迎枫门", type: "forest", status: "planned",
+    x: 76, y: 72, hx: 72, hy: 78,
+    desc: "入聚落的第一道门，石额上刻「迎枫」二字。门内红枫夹道，门外山海开阔，往来行旅多在此驻足整衣。"
+  },
+  {
+    id: "matou", name: "红枫货运码头", type: "village", status: "planned",
+    x: 35, y: 29, hx: 42, hy: 37,
+    desc: "海湾内侧的平缓浅滩，是规划中的货运码头。待建成后，海船可在此靠泊卸货，与红枫里海关连成一线。眼下尚是一片白沙与潮痕。"
+  },
+  {
+    id: "shangye", name: "红枫商业街", type: "village", status: "planned",
+    x: 65, y: 70, hx: 64, hy: 78,
+    desc: "广场东南的开阔坡地，规划中的商业街。日后铺面沿山道次第排开，茶肆、杂货、布庄皆聚于此，如今还只有红枫数株与一条土径。"
+  }
+];
+
+/* ================= 二、地图底图 =================
+   自动依次尝试常见文件名，找到哪个用哪个；都找不到就显示演示底图。
+   你只要把 AI / PS 导出的图上传到仓库，命名为下面任意一个即可。 */
+const MAP_FILES = ["map_base.jpg", "map_base.png", "map_base.webp"];
+const img = document.getElementById("map-image");
+const canvas = document.getElementById("placeholder-canvas");
+let contentW = 1920, contentH = 1080;
+let mapIdx = 0;
+
+img.addEventListener("load", () => {
+  // 真地图加载成功：按其真实比例调整画布（百分比坐标自动适配任何尺寸）
+  contentW = img.naturalWidth || 1920;
+  contentH = img.naturalHeight || 1080;
+  world.style.width  = contentW + "px";
+  world.style.height = contentH + "px";
+  img.style.display = "block";
+  canvas.style.display = "none";
+  layout(true);
+  applyMarkerOffsets();   // 底图比例变了，重新按 hx/hy 摆高亮环和引线
+});
+img.addEventListener("error", () => {
+  mapIdx++;
+  if (mapIdx < MAP_FILES.length) img.src = MAP_FILES[mapIdx];
+  // 全部失败：继续使用下方的演示底图
+});
+img.src = MAP_FILES[0];
+
+function drawPlaceholder() {
+  const c = canvas.getContext("2d");
+  const W = 1920, H = 1080;
+  // 天空（宣纸色渐变）
+  const sky = c.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, "#ead4ae");
+  sky.addColorStop(0.55, "#dcc49c");
+  sky.addColorStop(1, "#d0b184");
+  c.fillStyle = sky; c.fillRect(0, 0, W, H);
+  // 日轮
+  const sun = c.createRadialGradient(1450, 210, 10, 1450, 210, 150);
+  sun.addColorStop(0, "rgba(255,240,205,.9)");
+  sun.addColorStop(0.25, "rgba(233,205,150,.55)");
+  sun.addColorStop(1, "rgba(233,205,150,0)");
+  c.fillStyle = sun;
+  c.beginPath(); c.arc(1450, 210, 150, 0, 7); c.fill();
+  c.fillStyle = "rgba(245,226,180,.95)";
+  c.beginPath(); c.arc(1450, 210, 62, 0, 7); c.fill();
+
+  // 山峦绘制函数：一条起伏的山脊线
+  function ridge(baseY, amp, seg, color, x0, x1) {
+    c.fillStyle = color;
+    c.beginPath();
+    c.moveTo(x0, H);
+    c.lineTo(x0, baseY);
+    const n = seg;
+    for (let i = 0; i <= n; i++) {
+      const x = x0 + (x1 - x0) * i / n;
+      const y = baseY - Math.abs(Math.sin(i * 1.7 + x0 * 0.013)) * amp
+                      - Math.sin(i * 0.9) * amp * 0.3;
+      c.lineTo(x, y);
+    }
+    c.lineTo(x1, H);
+    c.closePath(); c.fill();
+  }
+  // 远山（灰蓝，雾感）
+  ridge(430, 130, 14, "rgba(122,138,125,.40)", -50, 900);
+  ridge(470, 150, 12, "rgba(122,138,125,.34)", 700, 1970);
+  c.fillStyle = "rgba(234,212,174,.5)"; c.fillRect(0, 470, W, 60); // 雾带
+  // 中景山（石青）
+  ridge(600, 190, 10, "rgba(74,122,106,.65)", -80, 1050);
+  ridge(640, 210, 9,  "rgba(74,122,106,.6)",  900, 2000);
+  c.fillStyle = "rgba(234,212,174,.45)"; c.fillRect(0, 660, W, 55);
+  // 近山（石绿 / 深绿）
+  ridge(820, 200, 8, "rgba(58,106,74,.85)", -100, 1250);
+  ridge(850, 230, 8, "rgba(58,106,74,.8)", 1100, 2020);
+  // 前景坡地（浓墨）
+  c.fillStyle = "rgba(26,18,8,.55)";
+  c.beginPath();
+  c.moveTo(0, H); c.lineTo(0, 950);
+  c.quadraticCurveTo(420, 860, 900, 990);
+  c.quadraticCurveTo(1350, 1080, 1920, 930);
+  c.lineTo(W, H); c.closePath(); c.fill();
+
+  // 蜿蜒土路
+  c.strokeStyle = "rgba(201,160,80,.85)";
+  c.lineWidth = 9; c.lineCap = "round";
+  c.setLineDash([]);
+  c.beginPath();
+  c.moveTo(330, 1060);
+  c.bezierCurveTo(560, 900, 360, 800, 620, 690);
+  c.bezierCurveTo(880, 590, 860, 480, 1150, 430);
+  c.stroke();
+  c.lineWidth = 5;
+  c.beginPath();
+  c.moveTo(1150, 430);
+  c.bezierCurveTo(1380, 380, 1350, 300, 1420, 330);
+  c.stroke();
+
+  // 简笔建筑（剪影小庙 x3）
+  function temple(x, y, s, dark) {
+    c.save(); c.translate(x, y); c.scale(s, s);
+    c.fillStyle = dark;
+    // 台基
+    c.fillRect(-52, 46, 104, 12);
+    // 柱与殿身
+    c.fillRect(-38, -6, 76, 52);
+    c.clearRect(-30, 6, 18, 40); c.clearRect(12, 6, 18, 40);
+    // 屋顶（两层飞檐）
+    c.beginPath();
+    c.moveTo(-58, -6); c.quadraticCurveTo(0, -46, 58, -6);
+    c.quadraticCurveTo(48, -14, 34, -14); c.lineTo(-34, -14);
+    c.quadraticCurveTo(-48, -14, -58, -6); c.fill();
+    c.beginPath();
+    c.moveTo(-34, -30); c.quadraticCurveTo(0, -62, 34, -30);
+    c.quadraticCurveTo(24, -37, 0, -37); c.quadraticCurveTo(-24, -37, -34, -30); c.fill();
+    // 宝顶
+    c.fillRect(-3, -74, 6, 14);
+    c.restore();
+  }
+  temple(1230, 330, 1.0, "rgba(26,18,8,.78)");   // 观音禅院位置
+  temple(640, 700, 0.7, "rgba(26,18,8,.5)");     // 山腰小庙
+  temple(430, 990, 0.85, "rgba(26,18,8,.6)");    // 村口祠堂
+
+  // 竹丛（翠竹林位置）
+  function bamboos(x, y) {
+    for (let i = 0; i < 9; i++) {
+      const bx = x + i * 16 - 60 + (i % 3) * 5;
+      c.strokeStyle = "rgba(46,84,58,.8)";
+      c.lineWidth = 4;
+      c.beginPath();
+      c.moveTo(bx, y);
+      c.quadraticCurveTo(bx + 8, y - 60, bx + 2, y - 120 - (i % 4) * 18);
+      c.stroke();
+      c.lineWidth = 2;
+      for (let l = 0; l < 4; l++) {
+        const ly = y - 50 - l * 24;
+        c.beginPath();
+        c.moveTo(bx + 2, ly); c.lineTo(bx + 22 + (l % 2) * 6, ly - 10);
+        c.moveTo(bx + 2, ly); c.lineTo(bx - 20 - (l % 2) * 6, ly - 12);
+        c.stroke();
+      }
+    }
+  }
+  bamboos(845, 665);
+
+  // 洞窟（黑风山崖）
+  c.fillStyle = "rgba(26,18,8,.75)";
+  c.beginPath();
+  c.moveTo(1560, 880);
+  c.quadraticCurveTo(1595, 770, 1660, 880);
+  c.quadraticCurveTo(1612, 830, 1560, 880);
+  c.fill();
+  c.fillStyle = "rgba(58,106,74,.9)";
+  c.beginPath();
+  c.moveTo(1470, 1080); c.lineTo(1470, 900);
+  c.quadraticCurveTo(1620, 780, 1780, 920);
+  c.lineTo(1800, 1080); c.closePath(); c.fill();
+  c.fillStyle = "rgba(26,18,8,.8)";
+  c.beginPath();
+  c.ellipse(1620, 950, 46, 58, 0, 0, 7); c.fill();
+
+  // 云带
+  function cloud(x, y, w, h, a) {
+    const g = c.createRadialGradient(x, y, 0, x, y, w);
+    g.addColorStop(0, "rgba(255,252,244," + a + ")");
+    g.addColorStop(1, "rgba(255,252,244,0)");
+    c.fillStyle = g;
+    c.save(); c.translate(x, y); c.scale(1, h / w);
+    c.beginPath(); c.arc(0, 0, w, 0, 7); c.fill();
+    c.restore();
+  }
+  cloud(400, 520, 260, 60, .5);
+  cloud(1100, 690, 300, 60, .4);
+  cloud(1600, 460, 220, 50, .45);
+  cloud(250, 380, 200, 50, .35);
+
+  // 落款
+  c.fillStyle = "rgba(139,58,58,.85)";
+  c.fillRect(1830, 1000, 44, 44);
+  c.fillStyle = "rgba(244,232,212,.95)";
+  c.font = "700 20px serif";
+  c.textAlign = "center";
+  c.fillText("红", 1852, 1018); c.fillText("枫", 1852, 1038);
+}
+drawPlaceholder();
+
+/* ================= 三、缩放 / 平移交互 ================= */
+const stage = document.getElementById("stage");
+const viewport = document.getElementById("map-viewport");
+const world = document.getElementById("map-world");
+const panel = document.getElementById("info-panel");
+let activeMarker = null;          // 当前选中的标记点（面板跟随它）
+const state = { s: 1, tx: 0, ty: 0 };
+let baseScale = 1;
+
+function layout(keepCenter) {
+  const vw = viewport.clientWidth, vh = viewport.clientHeight;
+  // 初始视角：完整展示整幅地图（宽幅长卷尤其重要，不能把两头裁掉）
+  baseScale = Math.min(vw / contentW, vh / contentH);
+  // 上下留白较多时，显示题名与落款，避免长卷显得空
+  document.body.classList.toggle("tall-bands", (vh - contentH * baseScale) / 2 > 150);
+  if (keepCenter) {
+    state.s = baseScale;
+    state.tx = (vw - contentW * baseScale) / 2;
+    state.ty = (vh - contentH * baseScale) / 2;
+  }
+  clampAndApply();
+}
+function clampAndApply() {
+  const vw = viewport.clientWidth, vh = viewport.clientHeight;
+  const min = baseScale, max = baseScale * 4;
+  state.s = Math.min(max, Math.max(min, state.s));
+  const w = contentW * state.s, h = contentH * state.s;
+  const slack = 80;
+  // 图比画面小的时候自动居中，比画面大的时候才允许平移
+  state.tx = w <= vw ? (vw - w) / 2 : Math.min(slack, Math.max(vw - w - slack, state.tx));
+  state.ty = h <= vh ? (vh - h) / 2 : Math.min(slack, Math.max(vh - h - slack, state.ty));
+  world.style.transform = "translate(" + state.tx + "px," + state.ty + "px) scale(" + state.s + ")";
+  // 画面一移动，信息面板立刻跟着标记点重新定位
+  if (activeMarker && panel.classList.contains("open")) positionPanel();
+}
+function zoomAt(px, py, factor) {
+  const ns = state.s * factor;
+  const k = ns / state.s;
+  state.tx = px - (px - state.tx) * k;
+  state.ty = py - (py - state.ty) * k;
+  state.s = ns;
+  clampAndApply();
+}
+
+viewport.addEventListener("wheel", e => {
+  e.preventDefault();
+  const r = viewport.getBoundingClientRect();
+  zoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY < 0 ? 1.12 : 1 / 1.12);
+}, { passive: false });
+
+// 鼠标拖拽
+let dragging = false, lastX = 0, lastY = 0, moved = 0;
+viewport.addEventListener("mousedown", e => {
+  dragging = true; moved = 0;
+  lastX = e.clientX; lastY = e.clientY;
+  viewport.classList.add("dragging");
+});
+window.addEventListener("mousemove", e => {
+  if (!dragging) return;
+  const dx = e.clientX - lastX, dy = e.clientY - lastY;
+  moved += Math.abs(dx) + Math.abs(dy);
+  state.tx += dx; state.ty += dy;
+  lastX = e.clientX; lastY = e.clientY;
+  clampAndApply();
+});
+window.addEventListener("mouseup", () => {
+  dragging = false;
+  viewport.classList.remove("dragging");
+});
+
+// 触摸：单指拖拽 + 双指捏合
+let touches = new Map(), pinchDist = 0;
+viewport.addEventListener("touchstart", e => {
+  for (const t of e.changedTouches) touches.set(t.identifier, { x: t.clientX, y: t.clientY });
+  if (e.touches.length === 2) {
+    const [a, b] = e.touches;
+    pinchDist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  }
+  moved = 0;
+}, { passive: true });
+viewport.addEventListener("touchmove", e => {
+  e.preventDefault();
+  if (e.touches.length === 1) {
+    const t = e.touches[0];
+    const p = touches.get(t.identifier);
+    if (p) {
+      const dx = t.clientX - p.x, dy = t.clientY - p.y;
+      moved += Math.abs(dx) + Math.abs(dy);
+      state.tx += dx; state.ty += dy;
+      clampAndApply();
+    }
+    touches.set(t.identifier, { x: t.clientX, y: t.clientY });
+  } else if (e.touches.length === 2) {
+    const [a, b] = e.touches;
+    const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    if (pinchDist > 0) {
+      const r = viewport.getBoundingClientRect();
+      const cx = (a.clientX + b.clientX) / 2 - r.left;
+      const cy = (a.clientY + b.clientY) / 2 - r.top;
+      zoomAt(cx, cy, d / pinchDist);
+    }
+    pinchDist = d;
+  }
+}, { passive: false });
+viewport.addEventListener("touchend", e => {
+  for (const t of e.changedTouches) touches.delete(t.identifier);
+  if (e.touches.length < 2) pinchDist = 0;
+});
+
+// 按钮
+document.getElementById("btn-in").addEventListener("click", () => {
+  const r = viewport.getBoundingClientRect();
+  zoomAt(r.width / 2, r.height / 2, 1.3);
+});
+document.getElementById("btn-out").addEventListener("click", () => {
+  const r = viewport.getBoundingClientRect();
+  zoomAt(r.width / 2, r.height / 2, 1 / 1.3);
+});
+document.getElementById("btn-reset").addEventListener("click", () => layout(true));
+window.addEventListener("resize", () => layout(true));
+layout(true);
+
+/* ================= 四、标记点渲染 & 跟随式信息面板 ================= */
+const markersBox = document.getElementById("markers");
+const PANEL_GAP = 26;   // 标记点与面板的间距
+const PANEL_PAD = 18;   // 面板距画面边缘的安全距离
+
+/* 建筑锚点在屏幕上的位置（相对 #stage）：标记容器本身是 0 尺寸的点 */
+function markerScreenPos(el) {
+  const st = stage.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  return { x: r.left - st.left, y: r.top - st.top };
+}
+/* 可视画面（去掉卷轴边后的安全区域） */
+function safeArea() {
+  const st = stage.getBoundingClientRect();
+  const vp = viewport.getBoundingClientRect();
+  return {
+    left: vp.left - st.left + PANEL_PAD,
+    right: vp.right - st.left - PANEL_PAD,
+    top: vp.top - st.top + PANEL_PAD,
+    bottom: vp.bottom - st.top - PANEL_PAD
+  };
+}
+/* 选边：优先空间够用的一侧，都不够就选空间较大的一侧 */
+function pickSide(pos) {
+  const a = safeArea();
+  const pw = panel.offsetWidth;
+  const roomRight = a.right - pos.x - PANEL_GAP;
+  const roomLeft = pos.x - PANEL_GAP - a.left;
+  if (roomRight >= pw) return "right";
+  if (roomLeft >= pw) return "left";
+  return roomRight >= roomLeft ? "right" : "left";
+}
+/* 所有地标高亮环 + 文字标签的屏幕矩形（stage 坐标），外扩几像素留出呼吸空隙 */
+function glowRects() {
+  const st = stage.getBoundingClientRect();
+  const list = [];
+  markersBox.querySelectorAll(".marker").forEach(el => {
+    const g = el.querySelector(".glow");
+    if (g) {
+      const r = g.getBoundingClientRect();
+      if (r.width > 0) list.push({ x: r.left - st.left - 8, y: r.top - st.top - 8, w: r.width + 16, h: r.height + 16 });
+    }
+    const l = el.querySelector(".label");
+    if (l) {
+      const r = l.getBoundingClientRect();
+      if (r.width > 0) list.push({ x: r.left - st.left - 4, y: r.top - st.top - 4, w: r.width + 8, h: r.height + 8 });
+    }
+  });
+  return list;
+}
+/* 面板矩形压住高亮环的总面积，0 = 完全避开 */
+function overlapArea(r, rects) {
+  let s = 0;
+  for (const g of rects) {
+    const w = Math.min(r.x + r.w, g.x + g.w) - Math.max(r.x, g.x);
+    const h = Math.min(r.y + r.h, g.y + g.h) - Math.max(r.y, g.y);
+    if (w > 0 && h > 0) s += w * h;
+  }
+  return s;
+}
+/* 把面板摆到标记点旁边；缩放 / 拖拽时每帧调用，所以面板会跟着动。
+   摆放时自动避开所有地标的高亮环：左右两侧 × 上 / 中 / 下逐个试，
+   全都避不开时（地图缩得很小、面板必然盖到图上）选压住面积最小的摆法 */
+function positionPanel() {
+  if (!activeMarker) return;
+  const pos = markerScreenPos(activeMarker);
+  const a = safeArea();
+  const natural = Math.min(420, window.innerWidth * 0.86);
+  const roomRight = a.right - pos.x - PANEL_GAP;
+  const roomLeft = pos.x - PANEL_GAP - a.left;
+  const room = Math.max(roomRight, roomLeft);
+  const glows = glowRects();
+  // ① 极窄屏：左右都放不下，改放到标记点上 / 下方居中，绝不压住标记点
+  if (room < 220) {
+    const fw = Math.min(natural, a.right - a.left);
+    panel.style.width = fw + "px";
+    const fh = panel.offsetHeight;
+    const fx = Math.max(a.left, (a.left + a.right - fw) / 2);
+    let best = null;
+    for (const by of [pos.y + 46, pos.y - 46 - fh]) {
+      const y = Math.max(a.top, Math.min(a.bottom - fh, by));
+      const area = overlapArea({ x: fx, y, w: fw, h: fh }, glows);
+      if (!best || area < best.area) best = { y, area };
+      if (best.area === 0) break;
+    }
+    panel.style.transform = "translate3d(" + fx + "px," + best.y + "px,0)";
+    return;
+  }
+  // ② 正常情况：按可用空间收窄面板，落在标记点左 / 右侧，并避开高亮环
+  const pw = Math.max(220, Math.min(natural, room));
+  panel.style.width = pw + "px";
+  const ph = panel.offsetHeight;
+  const side = pickSide(pos);
+  const sides = side === "right" ? ["right", "left"] : ["left", "right"];
+  let best = null;
+  const trySpot = (bx, by) => {
+    const x = Math.max(a.left, Math.min(a.right - pw, bx));
+    const y = Math.max(a.top, Math.min(a.bottom - ph, by));
+    const area = overlapArea({ x, y, w: pw, h: ph }, glows);
+    if (!best || area < best.area) best = { x, y, area };
+  };
+  // 左右两侧各试几档远近：近处被高亮环占满时，自动往空白处退
+  for (const sd of sides) {
+    for (const off of [0, 80, 160, 240, 320]) {
+      const bx = sd === "right" ? pos.x + PANEL_GAP + off : pos.x - PANEL_GAP - pw - off;
+      for (const by of [pos.y - ph / 2, pos.y - ph - 8, pos.y + 8]) trySpot(bx, by);
+    }
+  }
+  // 密集区兜底：放到标记点正上 / 正下居中（同样不压标记点与文字）
+  trySpot(pos.x - pw / 2, pos.y - PANEL_GAP - 14 - ph);
+  trySpot(pos.x - pw / 2, pos.y + PANEL_GAP + 14);
+  panel.style.transform = "translate3d(" + best.x + "px," + best.y + "px,0)";
+}
+/* 计算需要把画面轻轻平移多少，标记点旁边才放得下面板 */
+function neededPan() {
+  const pos = markerScreenPos(activeMarker);
+  const a = safeArea();
+  const pw = panel.offsetWidth, ph = panel.offsetHeight;
+  const edge = 36;                 // 标记点中心距画面边缘至少留这么多
+  let dx = 0, dy = 0;
+  // ① 先把标记点本身挪进可视区域（缩放后被裁到画外的情况）
+  if (pos.x < a.left + edge) dx = a.left + edge - pos.x;
+  else if (pos.x > a.right - edge) dx = a.right - edge - pos.x;
+  const vh = a.bottom - a.top;
+  if (ph < vh) {
+    const half = Math.min(ph / 2, vh / 2);
+    if (pos.y < a.top + half) dy = a.top + half - pos.y;
+    else if (pos.y > a.bottom - half) dy = a.bottom - half - pos.y;
+  } else {
+    if (pos.y < a.top + edge) dy = a.top + edge - pos.y;
+    else if (pos.y > a.bottom - edge) dy = a.bottom - edge - pos.y;
+  }
+  // ② 再按平移后的位置选边，保证面板在左 / 右侧完整放得下
+  const p2 = { x: pos.x + dx, y: pos.y + dy };
+  const side = pickSide(p2);
+  if (side === "right") {
+    const over = p2.x + PANEL_GAP + pw - a.right;
+    if (over > 0) dx -= over;                 // 画面左移，让标记点往左退
+  } else {
+    const over = a.left - (p2.x - PANEL_GAP - pw);
+    if (over > 0) dx += over;                 // 画面右移，让标记点往右退
+  }
+  return { dx, dy };
+}
+/* 缓动平移画面，动画过程中面板持续跟随 */
+let panAnim = 0;
+function easePan(dx, dy) {
+  cancelAnimationFrame(panAnim);
+  const start = performance.now();
+  const sx = state.tx, sy = state.ty;
+  const dur = 380;
+  function frame(t) {
+    const k = Math.min(1, (t - start) / dur);
+    const e = 1 - Math.pow(1 - k, 3);
+    state.tx = sx + dx * e;
+    state.ty = sy + dy * e;
+    clampAndApply();
+    if (k < 1) panAnim = requestAnimationFrame(frame);
+  }
+  panAnim = requestAnimationFrame(frame);
+}
+
+/* ---------- 取点工具：点一下地图，直接读出百分比坐标 ---------- */
+const pickBtn = document.getElementById("btn-pick");
+const pickHint = document.getElementById("pick-hint");
+const pickValue = document.getElementById("pick-value");
+const pickDot = document.createElement("div");
+pickDot.className = "pick-dot";
+pickDot.style.display = "none";
+markersBox.appendChild(pickDot);
+let picking = false;
+
+function pickAt(clientX, clientY) {
+  const r = viewport.getBoundingClientRect();
+  // 把屏幕坐标反算成地图内容坐标，再换算成 0~100 的百分比
+  const cx = (clientX - r.left - state.tx) / state.s;
+  const cy = (clientY - r.top  - state.ty) / state.s;
+  const x = (cx / contentW * 100).toFixed(1);
+  const y = (cy / contentH * 100).toFixed(1);
+  const label = "x: " + x + ", y: " + y;
+  pickValue.textContent = label;
+  pickDot.style.left = x + "%";
+  pickDot.style.top = y + "%";
+  pickDot.style.display = "block";
+  // 顺手尝试自动复制（窗口未聚焦时静默降级，不报错）
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(label).catch(() => fallbackCopy(label));
+    } else fallbackCopy(label);
+  } catch (err) { fallbackCopy(label); }
+}
+function fallbackCopy(text) {
+  const ta = document.createElement("textarea");
+  ta.value = text; document.body.appendChild(ta); ta.select();
+  try { document.execCommand("copy"); } catch (err) {}
+  document.body.removeChild(ta);
+}
+function setPicking(on) {
+  picking = on;
+  pickBtn.classList.toggle("pick-on", on);
+  pickHint.classList.toggle("show", on);
+  if (on) { closePanel(); closeMapMenu(); }
+  else { pickDot.style.display = "none"; pickValue.textContent = "x: --, y: --"; }
+}
+pickBtn.addEventListener("click", () => setPicking(!picking));
+document.getElementById("pick-exit").addEventListener("click", () => setPicking(false));
+document.getElementById("pick-copy").addEventListener("click", () => {
+  const t = pickValue.textContent;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(t).catch(() => fallbackCopy(t));
+  } else fallbackCopy(t);
+});
+
+/* ---------- 印章：点击向上弹出「舆图目录」 ----------
+   以后加新地图：在 #map-menu 里复制一个 .map-item，去掉 soon / disabled，
+   再在下面的 click 处理里按 item.dataset.map 切换底图与地点数据即可。 */
+const seal = document.getElementById("seal");
+const mapMenu = document.getElementById("map-menu");
+function setMapMenu(on) {
+  if (on) closePanel();          // 打开目录时收起地点详情，避免两层面板叠在一起
+  mapMenu.classList.toggle("open", on);
+  seal.classList.toggle("open", on);
+  seal.setAttribute("aria-expanded", on ? "true" : "false");
+}
+function closeMapMenu() { setMapMenu(false); }
+seal.addEventListener("click", e => {
+  e.stopPropagation();
+  setMapMenu(!mapMenu.classList.contains("open"));
+});
+seal.addEventListener("keydown", e => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); seal.click(); }
+});
+mapMenu.addEventListener("click", e => {
+  e.stopPropagation();
+  const item = e.target.closest(".map-item");
+  if (!item || item.disabled) return;
+  // 目前只有「红枫里」一卷：点当前卷即收起目录（以后在这里切换地图）
+  setMapMenu(false);
+});
+document.addEventListener("click", e => {
+  if (mapMenu.classList.contains("open") &&
+      !e.target.closest("#map-menu") && !e.target.closest("#seal")) setMapMenu(false);
+});
+
+/* ---------- 沉浸模式：隐藏所有按钮，只留画卷 ---------- */
+const immersiveBtn = document.getElementById("btn-immersive");
+const immersiveToast = document.getElementById("immersive-toast");
+let immersive = false, toastTimer = 0;
+function setImmersive(on) {
+  immersive = on;
+  document.body.classList.toggle("immersive", on);
+  immersiveBtn.classList.toggle("immersive-on", on);
+  if (on) {
+    closePanel();
+    setPicking(false);
+    closeMapMenu();
+    immersiveToast.textContent = "沉浸模式 · 双击画面或按 Esc 退出";
+    immersiveToast.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => immersiveToast.classList.remove("show"), 2800);
+  } else {
+    immersiveToast.classList.remove("show");
+  }
+  layout(true);   // 卷轴边收起后视口尺寸变了，重新计算初始视角
+}
+immersiveBtn.addEventListener("click", () => setImmersive(!immersive));
+viewport.addEventListener("dblclick", () => setImmersive(!immersive));
+window.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  if (mapMenu.classList.contains("open")) { setMapMenu(false); return; }
+  if (immersive) setImmersive(false);
+});
+
+LOCATIONS.forEach(loc => {
+  const el = document.createElement("div");
+  el.className = "marker type-" + loc.type + (loc.status === "planned" ? " planned" : "");
+  el._loc = loc;
+  el.style.left = loc.x + "%";
+  el.style.top = loc.y + "%";
+  el.innerHTML =
+    '<div class="glow"></div><div class="leader"></div>' +
+    '<div class="label" role="button" tabindex="0" aria-label="' + loc.name + '">' + loc.name + "</div>";
+  el.addEventListener("click", e => {
+    e.stopPropagation();
+    if (picking) { if (moved < 6) pickAt(e.clientX, e.clientY); return; }
+    openPanel(loc, el);
+  });
+  el.addEventListener("keydown", e => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPanel(loc, el); }
+  });
+  markersBox.appendChild(el);
+});
+
+/* 把高亮环摆到建筑中心（hx/hy），并画一条从建筑连到文字的引线。
+   全部用地图内容坐标（px），所以缩放、拖拽时它们始终贴着建筑。 */
+function applyMarkerOffsets() {
+  markersBox.querySelectorAll(".marker").forEach(el => {
+    const loc = el._loc;
+    if (!loc) return;
+    const hx = loc.hx === undefined ? loc.x : loc.hx;
+    const hy = loc.hy === undefined ? loc.y : loc.hy;
+    const dx = (hx - loc.x) / 100 * contentW;   // 建筑点相对文字锚点的偏移
+    const dy = (hy - loc.y) / 100 * contentH;
+    const glow = el.querySelector(".glow");
+    const leader = el.querySelector(".leader");
+    glow.style.left = (dx - 34) + "px";         // 高亮环 68px，中心对准建筑
+    glow.style.top  = (dy - 34) + "px";
+    // 引线：从高亮环外缘连到文字标签左上角
+    const lx = 13, ly = 12;
+    const vx = lx - dx, vy = ly - dy;
+    const L = Math.hypot(vx, vy);
+    if (L < 58) { leader.style.display = "none"; return; }  // 离得太近就不画线
+    const ux = vx / L, uy = vy / L;
+    const start = 36;
+    leader.style.display = "block";
+    leader.style.left = (dx + ux * start) + "px";
+    leader.style.top  = (dy + uy * start) + "px";
+    leader.style.width = (L - start - 2) + "px";
+    leader.style.transform = "rotate(" + Math.atan2(vy, vx) + "rad)";
+  });
+}
+applyMarkerOffsets();
+
+function openPanel(loc, el) {
+  if (activeMarker) activeMarker.classList.remove("active");
+  activeMarker = el;
+  el.classList.add("active");
+  document.getElementById("panel-name").textContent = loc.name;
+  document.getElementById("panel-tag").textContent =
+    loc.status === "planned" ? "未建成" : (TYPE_TEXT[loc.type] || "地点");
+  document.getElementById("panel-desc").textContent = loc.desc;
+  // 重放卷轴展开动画，并先摆到标记点旁边
+  panel.classList.remove("open");
+  void panel.offsetWidth;
+  positionPanel();
+  const p = neededPan();
+  if (Math.abs(p.dx) > 1 || Math.abs(p.dy) > 1) easePan(p.dx, p.dy);
+  panel.classList.add("open");
+}
+function closePanel() {
+  cancelAnimationFrame(panAnim);
+  panel.classList.remove("open");
+  if (activeMarker) { activeMarker.classList.remove("active"); activeMarker = null; }
+}
+document.getElementById("panel-close").addEventListener("click", closePanel);
+viewport.addEventListener("click", e => {
+  if (moved >= 6) return;               // 拖拽过就不算点击
+  if (picking) { pickAt(e.clientX, e.clientY); return; }
+  // 空白处点击（非拖拽）关闭面板
+  if (!e.target.closest(".marker")) closePanel();
+});
+
+/* ================= 五、加载画面 ================= */
+const tips = ["研墨铺纸中…", "勾线起稿中…", "敷染设色中…", "钤印装裱中…"];
+const tipEl = document.getElementById("loading-tip");
+const barEl = document.getElementById("loading-bar-fill");
+let tipIdx = 0, progress = 0;
+const tipTimer = setInterval(() => {
+  tipIdx = (tipIdx + 1) % tips.length;
+  tipEl.style.opacity = 0;
+  setTimeout(() => { tipEl.textContent = tips[tipIdx]; tipEl.style.opacity = 1; }, 400);
+}, 2200);
+const barTimer = setInterval(() => {
+  progress = Math.min(88, progress + 3 + Math.random() * 5);
+  barEl.style.width = progress + "%";
+}, 200);
+
+function finishLoading() {
+  clearInterval(barTimer);
+  barEl.style.width = "100%";
+  setTimeout(() => {
+    clearInterval(tipTimer);
+    document.getElementById("loading-screen").classList.add("hide");
+  }, 600);
+}
+// 演示底图立即可用：稍作停顿展示加载动画后进入
+setTimeout(finishLoading, 2200);
+</script>
 </body>
 </html>
