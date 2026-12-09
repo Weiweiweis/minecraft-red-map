@@ -236,12 +236,13 @@ body.immersive #map-viewport { inset: 0; box-shadow: none; }
   position: absolute; z-index: 13; left: 50%;
   transform: translateX(-50%);
   pointer-events: none; text-align: center; color: var(--ink);
-  opacity: 0; transition: opacity .6s ease;
+  white-space: nowrap;
+  opacity: 0; transition: opacity .3s ease;
 }
-.tall-bands #map-title, .tall-bands #map-colophon { opacity: 1; }
+.tall-bands #map-title, .tall-bands #map-colophon { opacity: var(--title-fade, 1); }
 #map-title { top: 7%; }
-#map-title .main { font-size: clamp(38px, 6vw, 60px); letter-spacing: 18px; text-indent: 18px; }
-#map-title .sub  { margin-top: 14px; font-size: 13px; letter-spacing: 8px; color: var(--gold-deep); }
+#map-title .main { font-size: clamp(30px, 8vw, 60px); letter-spacing: clamp(8px, 3vw, 18px); text-indent: clamp(8px, 3vw, 18px); }
+#map-title .sub  { margin-top: 14px; font-size: clamp(10px, 2.5vw, 13px); letter-spacing: clamp(4px, 1.5vw, 8px); color: var(--gold-deep); }
 #map-colophon { bottom: 7%; font-size: 12px; letter-spacing: 6px; color: rgba(26,18,8,.45); }
 
 /* ---------- 缩放按钮 ---------- */
@@ -889,9 +890,13 @@ function layout(keepCenter) {
   }
   clampAndApply();
 }
+/* 最大放大倍数：手机竖屏画面窄，给到 5 倍；横屏 / 桌面 4 倍已够用 */
+function maxZoom() {
+  return viewport.clientHeight > viewport.clientWidth ? 5 : 4;
+}
 function clampAndApply() {
   const vw = viewport.clientWidth, vh = viewport.clientHeight;
-  const min = baseScale, max = baseScale * 4;
+  const min = baseScale, max = baseScale * maxZoom();
   state.s = Math.min(max, Math.max(min, state.s));
   const w = contentW * state.s, h = contentH * state.s;
   const slack = 80;
@@ -899,11 +904,18 @@ function clampAndApply() {
   state.tx = w <= vw ? (vw - w) / 2 : Math.min(slack, Math.max(vw - w - slack, state.tx));
   state.ty = h <= vh ? (vh - h) / 2 : Math.min(slack, Math.max(vh - h - slack, state.ty));
   world.style.transform = "translate(" + state.tx + "px," + state.ty + "px) scale(" + state.s + ")";
+  // 放大到一定程度后题名 / 落款渐隐，避免挡住放大的画面
+  const zoom = state.s / baseScale;
+  const fade = Math.max(0, Math.min(1, (2 - zoom) / 0.8));
+  document.body.style.setProperty("--title-fade", fade.toFixed(3));
   // 画面一移动，信息面板立刻跟着标记点重新定位
   if (activeMarker && panel.classList.contains("open")) positionPanel();
 }
 function zoomAt(px, py, factor) {
-  const ns = state.s * factor;
+  // 先把目标缩放夹在范围内，再算以指针为中心的平移。
+  // 若已到放大上限，直接返回：否则「继续放大」会变成一次纯平移，画面会漂移。
+  const ns = Math.min(baseScale * maxZoom(), Math.max(baseScale, state.s * factor));
+  if (Math.abs(ns - state.s) < 1e-6) return;
   const k = ns / state.s;
   state.tx = px - (px - state.tx) * k;
   state.ty = py - (py - state.ty) * k;
@@ -1106,13 +1118,34 @@ function positionPanel() {
 function neededPan() {
   const pos = markerScreenPos(activeMarker);
   const a = safeArea();
-  const pw = panel.offsetWidth, ph = panel.offsetHeight;
+  const pw = panel.offsetWidth;
   const edge = 36;                 // 标记点中心距画面边缘至少留这么多
   let dx = 0, dy = 0;
+
+  // 窄屏：面板是上下放的（见 positionPanel ①），绝不能为了「左右腾地方」
+  // 把地图水平推走——那会把建筑挤出屏幕。只做刚好够用的微调。
+  const roomRight = a.right - pos.x - PANEL_GAP;
+  const roomLeft = pos.x - PANEL_GAP - a.left;
+  if (Math.max(roomRight, roomLeft) < 220) {
+    const ph = panel.offsetHeight;
+    // 只保证标记点和面板能同时挤进画面：优先把标记点留在原处，
+    // 实在放不下才上下微调（把建筑推出画面的风险降到最低）
+    const below = pos.y + 46 + ph <= a.bottom;
+    const above = pos.y - 46 - ph >= a.top;
+    if (!below && !above) {
+      // 两边都放不下：把面板贴到较近的一端，标记点只需让出面板高度
+      dy = a.bottom - ph - 30 - pos.y;
+      if (dy > 0) dy = 0;
+      dy = Math.max(dy, a.top + 30 + ph - pos.y);
+    }
+    return { dx: 0, dy };
+  }
+
   // ① 先把标记点本身挪进可视区域（缩放后被裁到画外的情况）
   if (pos.x < a.left + edge) dx = a.left + edge - pos.x;
   else if (pos.x > a.right - edge) dx = a.right - edge - pos.x;
   const vh = a.bottom - a.top;
+  const ph = panel.offsetHeight;
   if (ph < vh) {
     const half = Math.min(ph / 2, vh / 2);
     if (pos.y < a.top + half) dy = a.top + half - pos.y;
